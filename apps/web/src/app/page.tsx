@@ -1,183 +1,361 @@
-'use client';
-
 import Link from 'next/link';
-import { Button } from '@/components/ui';
 import { Header } from '@/components/Header';
 import { AdUnit } from '@/components/ads/AdUnit';
 import { AD_SLOTS } from '@/components/ads/ad-slots';
-import { Handshake, MessageCircle, Target, PenLine, Lock, Users, Smartphone } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpen,
+  CalendarDays,
+  Compass,
+  Feather,
+  Heart,
+  LockKeyhole,
+  MessageCircle,
+  Plus,
+  Sparkles,
+  Users,
+} from 'lucide-react';
+
+const navigation = [
+  { label: 'Your corner', href: '/register', icon: Feather, active: true },
+  { label: 'Discover people', href: '/discover', icon: Compass },
+  { label: 'Communities', href: '/communities', icon: Users },
+  { label: 'Stories & blogs', href: '/blogs', icon: BookOpen },
+  { label: 'Gentle gatherings', href: '/events', icon: CalendarDays },
+];
+
+const stories = [
+  { name: 'Maya', initials: 'MC', tone: 'from-rose-200 to-orange-100', note: 'small wins' },
+  { name: 'Theo', initials: 'TN', tone: 'from-sky-200 to-indigo-100', note: 'slow sunday' },
+  { name: 'Ari', initials: 'AP', tone: 'from-emerald-200 to-teal-100', note: 'a thought' },
+  { name: 'June', initials: 'JL', tone: 'from-amber-200 to-yellow-100', note: 'made space' },
+];
+
+const posts = [
+  {
+    name: 'Maya Chen',
+    initials: 'MC',
+    handle: '@mayamakesroom',
+    time: '18 min ago',
+    tone: 'from-rose-200 to-orange-100',
+    text: 'Today I said “I need a minute to think about that” instead of answering right away. Turns out, the world didn’t end. I’m counting that as a win.',
+    topic: 'Small wins',
+    likes: '24',
+    replies: '6',
+    artwork: false,
+  },
+  {
+    name: 'Theo Nguyen',
+    initials: 'TN',
+    handle: '@quietlytheo',
+    time: '1 hr ago',
+    tone: 'from-sky-200 to-indigo-100',
+    text: 'A reminder for anyone who needs it: being quiet is not the same as having nothing to say. Sometimes you’re just listening carefully.',
+    topic: 'A gentle reminder',
+    likes: '38',
+    replies: '9',
+    artwork: true,
+  },
+];
+
+const circles = [
+  { name: 'Quiet book club', detail: 'A chapter at a time', color: 'bg-[#e6ede1]', initials: 'QB' },
+  { name: 'Little life updates', detail: 'Share the small stuff', color: 'bg-[#f4e8df]', initials: 'LU' },
+  { name: 'Slow mornings', detail: 'No rush, just company', color: 'bg-[#e4e9f4]', initials: 'SM' },
+];
 
 export default function HomePage() {
   return (
     <>
       <Header />
-      
-      <main className="w-full">
-        <section className="bg-gradient-to-b from-indigo-50 to-white py-20 px-4">
-          <div className="max-w-6xl mx-auto">
-            <div className="grid md:grid-cols-2 gap-12 items-center">
-              <div>
-                <h1 className="text-5xl font-bold text-gray-900 mb-6 leading-tight">
-                  Your Safe Space for Connection
+
+      <main className="min-h-screen bg-[#f6f6f3] px-4 pb-12 pt-6 sm:px-6">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 lg:grid-cols-[220px_minmax(0,1fr)_286px] lg:gap-8">
+          <aside className="hidden lg:block">
+            <div className="sticky top-24 space-y-5">
+              <section className="rounded-2xl border border-[#e9e9e3] bg-white p-3 shadow-[0_3px_14px_rgba(34,41,34,0.03)]">
+                <p className="px-3 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#94988f]">
+                  Find your way
+                </p>
+                <nav aria-label="Explore Introvert Corner" className="space-y-1">
+                  {navigation.map(({ label, href, icon: Icon, active }) => (
+                    <Link
+                      key={label}
+                      href={href}
+                      className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                        active
+                          ? 'bg-[#edf1e9] text-[#344737]'
+                          : 'text-[#62685f] hover:bg-[#f5f6f2] hover:text-[#344737]'
+                      }`}
+                    >
+                      <Icon size={18} strokeWidth={1.8} />
+                      {label}
+                    </Link>
+                  ))}
+                </nav>
+              </section>
+
+              <section className="rounded-2xl bg-[#344737] p-5 text-white">
+                <div className="mb-4 flex h-9 w-9 items-center justify-center rounded-full bg-white/10">
+                  <LockKeyhole size={17} />
+                </div>
+                <h2 className="text-sm font-semibold">Your pace, your space.</h2>
+                <p className="mt-2 text-xs leading-5 text-white/70">
+                  Share as much or as little as feels right. You’re always in control.
+                </p>
+                <Link
+                  href="/register"
+                  className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#d9e3d2] hover:text-white"
+                >
+                  Make it yours <ArrowRight size={14} />
+                </Link>
+              </section>
+
+              <p className="px-2 text-[11px] leading-5 text-[#969a92]">
+                A quieter corner of the internet ·
+                <Link href="/login" className="ml-1 underline decoration-[#c6c9c1] underline-offset-2 hover:text-[#596052]">
+                  Sign in
+                </Link>
+              </p>
+            </div>
+          </aside>
+
+          <section className="mx-auto w-full max-w-[660px] space-y-5">
+            <div className="relative overflow-hidden rounded-[26px] bg-[#e8ede4] px-6 py-7 sm:px-8 sm:py-8">
+              <div className="pointer-events-none absolute -right-8 -top-16 h-56 w-56 rounded-full border-[34px] border-white/35" />
+              <div className="pointer-events-none absolute -bottom-20 right-28 h-40 w-40 rounded-full bg-[#d8e3d2]/60 blur-2xl" />
+              <div className="relative max-w-[450px]">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#596e56]">
+                  <Sparkles size={13} /> A softer kind of social
+                </span>
+                <h1 className="mt-4 text-[28px] font-semibold leading-tight tracking-[-0.04em] text-[#28382c] sm:text-[34px]">
+                  Good to see you
+                  <br className="hidden sm:block" /> in your corner.
                 </h1>
-                <p className="text-xl text-gray-600 mb-8 leading-relaxed">
-                  Introvert Corner is a social platform designed specifically for introverts.
-                  Find like-minded people, share your thoughts, chat with our AI assistant,
-                  and build meaningful connections at your own pace.
+                <p className="mt-2 max-w-sm text-sm leading-6 text-[#687267]">
+                  A little space to share a thought, find your people, or simply be here.
                 </p>
-                <div className="flex gap-4">
-                  <Button size="lg" asChild>
-                    <Link href="/register">Get Started Free</Link>
-                  </Button>
-                  <Button variant="outline" size="lg" asChild>
-                    <Link href="/login">Sign In</Link>
-                  </Button>
-                </div>
+                <Link
+                  href="/register"
+                  className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#344737] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#26372a]"
+                >
+                  Find your people <ArrowRight size={15} />
+                </Link>
               </div>
+              <span className="absolute bottom-5 right-6 hidden -rotate-6 font-serif text-sm italic text-[#72806e] sm:block">
+                take your time
+              </span>
+            </div>
 
-              <div className="bg-indigo-100 rounded-xl h-96 flex items-center justify-center text-indigo-600">
-                <div className="text-center">
-                  <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-white flex items-center justify-center">
-                    <Handshake size={32} strokeWidth={1.75} />
+            <section aria-labelledby="stories-heading" className="rounded-2xl border border-[#e9e9e3] bg-white p-4 shadow-[0_3px_14px_rgba(34,41,34,0.03)] sm:p-5">
+              <div className="mb-4 flex items-center justify-between">
+                <div>
+                  <h2 id="stories-heading" className="text-sm font-semibold text-[#343a33]">
+                    From around the corner
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#92968e]">Little moments, shared gently</p>
+                </div>
+                <Link href="/discover" className="text-xs font-semibold text-[#667b62] hover:text-[#344737]">
+                  See all
+                </Link>
+              </div>
+              <div className="grid grid-cols-4 gap-2 sm:gap-3">
+                <Link
+                  href="/register"
+                  className="group flex min-h-[116px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#d6dbd1] bg-[#fafbf8] px-2 text-center transition hover:border-[#9eae99] hover:bg-[#f5f7f2]"
+                >
+                  <span className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-[#e9eee5] text-[#60745c] transition group-hover:bg-[#dce6d7]">
+                    <Plus size={19} />
+                  </span>
+                  <span className="text-[11px] font-semibold text-[#62685f]">Your moment</span>
+                  <span className="mt-1 text-[10px] text-[#a0a49c]">Add a story</span>
+                </Link>
+                {stories.map((story) => (
+                  <Link
+                    key={story.name}
+                    href="/register"
+                    className="group relative flex min-h-[116px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-[#f0f0eb] bg-[#fafaf8] px-2 text-center transition hover:-translate-y-0.5 hover:shadow-sm"
+                  >
+                    <span className={`mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br ${story.tone} text-xs font-bold text-[#4c514a] ring-2 ring-white`}>
+                      {story.initials}
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#4f554d]">{story.name}</span>
+                    <span className="mt-1 text-[10px] text-[#999d95]">{story.note}</span>
+                    <span className="absolute left-2 top-2 h-1.5 w-1.5 rounded-full bg-[#8ba181]" />
+                  </Link>
+                ))}
+              </div>
+            </section>
+
+            <section aria-label="Create a post" className="rounded-2xl border border-[#e9e9e3] bg-white p-4 shadow-[0_3px_14px_rgba(34,41,34,0.03)] sm:p-5">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#e8ede4] text-[#60745c]">
+                  <Feather size={17} />
+                </div>
+                <Link
+                  href="/register"
+                  className="flex h-10 flex-1 items-center rounded-full bg-[#f5f6f3] px-4 text-sm text-[#969a92] transition hover:bg-[#eef0eb]"
+                >
+                  What’s on your mind? No rush.
+                </Link>
+              </div>
+              <div className="mt-4 flex items-center justify-between border-t border-[#f0f0ec] pt-3">
+                <span className="flex items-center gap-1.5 text-[11px] text-[#979b93]">
+                  <LockKeyhole size={13} /> Your space is yours
+                </span>
+                <Link
+                  href="/register"
+                  className="rounded-full bg-[#f0f3ed] px-3.5 py-1.5 text-xs font-semibold text-[#52664e] hover:bg-[#e6ece1]"
+                >
+                  Write a note
+                </Link>
+              </div>
+            </section>
+
+            <div className="flex items-center justify-between px-1 pt-1">
+              <h2 className="text-base font-semibold tracking-tight text-[#343a33]">A little from the community</h2>
+              <Link href="/blogs" className="flex items-center gap-1 text-xs font-semibold text-[#667b62] hover:text-[#344737]">
+                More notes <ArrowRight size={14} />
+              </Link>
+            </div>
+
+            {posts.map((post) => (
+              <article key={post.name} className="overflow-hidden rounded-2xl border border-[#e9e9e3] bg-white shadow-[0_3px_14px_rgba(34,41,34,0.03)]">
+                <div className="flex items-start gap-3 p-4 sm:p-5">
+                  <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${post.tone} text-xs font-bold text-[#4c514a]`}>
+                    {post.initials}
                   </div>
-                  <p className="text-lg font-medium">Authentic Connections</p>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[#343a33]">{post.name}</p>
+                        <p className="mt-0.5 truncate text-[11px] text-[#9a9e96]">{post.handle} · {post.time}</p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-[#f4f6f1] px-2.5 py-1 text-[10px] font-medium text-[#71806c]">
+                        {post.topic}
+                      </span>
+                    </div>
+                    <p className="mt-4 text-[13px] leading-[1.75] text-[#555b53]">{post.text}</p>
+                  </div>
                 </div>
-              </div>
+                {post.artwork && (
+                  <div className="relative mx-4 mb-4 overflow-hidden rounded-xl bg-[#e7edf0] px-6 py-7 sm:mx-5">
+                    <div className="absolute -right-4 -top-12 h-36 w-36 rounded-full bg-[#cbdbe2] opacity-70" />
+                    <div className="absolute -bottom-16 right-16 h-32 w-32 rounded-full bg-[#d9e5e3] opacity-80" />
+                    <p className="relative max-w-sm font-serif text-lg italic leading-7 text-[#52666a]">
+                      “There is no deadline for becoming yourself.”
+                    </p>
+                    <p className="relative mt-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#819195]">
+                      a note to keep
+                    </p>
+                  </div>
+                )}
+                <div className="mx-4 flex items-center justify-between border-t border-[#f0f0ec] py-3 text-[11px] text-[#92968e] sm:mx-5">
+                  <span className="flex items-center gap-1.5">
+                    <Heart size={14} className="text-[#b6877d]" /> {post.likes} kind reactions
+                  </span>
+                  <span>{post.replies} thoughtful replies</span>
+                </div>
+                <div className="mx-4 grid grid-cols-2 border-t border-[#f0f0ec] py-1 sm:mx-5">
+                  <Link href="/register" className="flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-medium text-[#777d74] transition hover:bg-[#f7f8f5] hover:text-[#52664e]">
+                    <Heart size={15} /> Leave a little love
+                  </Link>
+                  <Link href="/register" className="flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-medium text-[#777d74] transition hover:bg-[#f7f8f5] hover:text-[#52664e]">
+                    <MessageCircle size={15} /> Join the conversation
+                  </Link>
+                </div>
+              </article>
+            ))}
+
+            <div className="rounded-2xl border border-[#e5e9e0] bg-[#f0f3ed] px-5 py-4 text-center">
+              <p className="text-sm font-medium text-[#4d5e49]">There’s no pressure to keep scrolling.</p>
+              <p className="mt-1 text-xs text-[#828b7d]">Come back whenever you feel like it.</p>
             </div>
-          </div>
-        </section>
+          </section>
 
-        <section className="py-20 px-4 bg-white">
-          <div className="max-w-6xl mx-auto">
-            <h2 className="text-4xl font-bold text-center text-gray-900 mb-16">Why Introvert Corner?</h2>
-            
-            <div className="grid md:grid-cols-3 gap-8">
-              <div className="bg-white border border-gray-200 rounded-xl p-8 hover:shadow-lg transition">
-                <div className="w-12 h-12 rounded-lg bg-indigo-50 flex items-center justify-center mb-4">
-                  <MessageCircle size={24} className="text-indigo-600" strokeWidth={1.75} />
+          <aside className="hidden lg:block">
+            <div className="sticky top-24 space-y-5">
+              <section className="rounded-2xl border border-[#e9e9e3] bg-white p-5 shadow-[0_3px_14px_rgba(34,41,34,0.03)]">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-sm font-semibold text-[#343a33]">Find your circle</h2>
+                    <p className="mt-1 text-xs text-[#92968e]">A few friendly places to start</p>
+                  </div>
+                  <Users size={17} className="text-[#8b9b84]" />
                 </div>
-                <h3 className="text-xl font-bold text-gray-900 mb-3">AI-Powered Assistant</h3>
-                <p className="text-gray-600">
-                  Chat with our compassionate AI assistant trained to support and guide introverts
-                  through social challenges with empathy and understanding.
+                <div className="mt-4 space-y-4">
+                  {circles.map((circle) => (
+                    <Link key={circle.name} href="/communities" className="group flex items-center gap-3">
+                      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${circle.color} text-[10px] font-bold text-[#5b6258]`}>
+                        {circle.initials}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-semibold text-[#4a5048] group-hover:text-[#52664e]">{circle.name}</span>
+                        <span className="mt-1 block truncate text-[10px] text-[#9a9e96]">{circle.detail}</span>
+                      </span>
+                      <ArrowRight size={14} className="text-[#adb2a8] transition group-hover:translate-x-0.5 group-hover:text-[#71806c]" />
+                    </Link>
+                  ))}
+                </div>
+                <Link href="/communities" className="mt-5 flex items-center justify-center gap-1 rounded-full bg-[#f2f4ef] py-2 text-xs font-semibold text-[#60745c] transition hover:bg-[#e8ede4]">
+                  Explore communities <ArrowRight size={14} />
+                </Link>
+              </section>
+
+              <section className="rounded-2xl border border-[#e9e9e3] bg-white p-5 shadow-[0_3px_14px_rgba(34,41,34,0.03)]">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f2ece4] text-[#9a7857]">
+                    <Sparkles size={15} />
+                  </span>
+                  <h2 className="text-sm font-semibold text-[#343a33]">A gentle prompt</h2>
+                </div>
+                <p className="mt-4 font-serif text-[15px] leading-6 text-[#676c63]">
+                  What’s one small thing that made today feel a little more like yours?
                 </p>
+                <Link href="/register" className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#667b62] hover:text-[#344737]">
+                  Answer in your own time <ArrowRight size={14} />
+                </Link>
+              </section>
+
+              <section className="rounded-2xl border border-[#e9e9e3] bg-white p-4 shadow-[0_3px_14px_rgba(34,41,34,0.03)]">
+                <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#a0a49c]">
+                  A little support
+                </p>
+                <Link href="/ai-chat" className="flex items-center justify-between rounded-xl bg-[#f7f7f3] p-3 transition hover:bg-[#f0f3ed]">
+                  <span>
+                    <span className="block text-xs font-semibold text-[#555d52]">Talk it out</span>
+                    <span className="mt-1 block text-[10px] text-[#969a92]">Your AI companion is here</span>
+                  </span>
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#71806c]">
+                    <MessageCircle size={15} />
+                  </span>
+                </Link>
+              </section>
+
+              <div className="rounded-2xl border border-[#e9e9e3] bg-white p-3 shadow-[0_3px_14px_rgba(34,41,34,0.03)]">
+                <p className="mb-1 px-1 text-[10px] uppercase tracking-wide text-[#a0a49c]">Advertisement</p>
+                <AdUnit slot={AD_SLOTS.landingBanner} style={{ minHeight: 90 }} />
               </div>
 
-              <div className="bg-white border border-gray-200 rounded-xl p-8 hover:shadow-lg transition">
-                <div className="w-12 h-12 rounded-lg bg-indigo-50 flex items-center justify-center mb-4">
-                  <Target size={24} className="text-indigo-600" strokeWidth={1.75} />
-                </div>
-                <h3 className="text-xl font-bold text-gray-900 mb-3">Authentic Community</h3>
-                <p className="text-gray-600">
-                  Connect with genuine people who understand introversion. Share experiences,
-                  build friendships, and support each other.
-                </p>
-              </div>
-
-              <div className="bg-white border border-gray-200 rounded-xl p-8 hover:shadow-lg transition">
-                <div className="w-12 h-12 rounded-lg bg-indigo-50 flex items-center justify-center mb-4">
-                  <PenLine size={24} className="text-indigo-600" strokeWidth={1.75} />
-                </div>
-                <h3 className="text-xl font-bold text-gray-900 mb-3">Share & Learn</h3>
-                <p className="text-gray-600">
-                  Write blogs, share your thoughts, and learn from others. Build confidence
-                  at your own pace.
-                </p>
-              </div>
-
-              <div className="bg-white border border-gray-200 rounded-xl p-8 hover:shadow-lg transition">
-                <div className="w-12 h-12 rounded-lg bg-indigo-50 flex items-center justify-center mb-4">
-                  <Lock size={24} className="text-indigo-600" strokeWidth={1.75} />
-                </div>
-                <h3 className="text-xl font-bold text-gray-900 mb-3">Your Privacy Matters</h3>
-                <p className="text-gray-600">
-                  We respect your privacy. Anonymous messaging and optional profile visibility
-                  let you control your presence.
-                </p>
-              </div>
-
-              <div className="bg-white border border-gray-200 rounded-xl p-8 hover:shadow-lg transition">
-                <div className="w-12 h-12 rounded-lg bg-indigo-50 flex items-center justify-center mb-4">
-                  <Users size={24} className="text-indigo-600" strokeWidth={1.75} />
-                </div>
-                <h3 className="text-xl font-bold text-gray-900 mb-3">Communities</h3>
-                <p className="text-gray-600">
-                  Join interest-based communities and events tailored for introverts who want
-                  to grow at their own speed.
-                </p>
-              </div>
-
-              <div className="bg-white border border-gray-200 rounded-xl p-8 hover:shadow-lg transition">
-                <div className="w-12 h-12 rounded-lg bg-indigo-50 flex items-center justify-center mb-4">
-                  <Smartphone size={24} className="text-indigo-600" strokeWidth={1.75} />
-                </div>
-                <h3 className="text-xl font-bold text-gray-900 mb-3">Mobile Ready</h3>
-                <p className="text-gray-600">
-                  Access Introvert Corner anytime, anywhere. Our app is designed for seamless
-                  mobile experience.
-                </p>
-              </div>
+              <p className="px-2 text-[10px] leading-5 text-[#a0a49c]">
+                <Link href="/premium" className="hover:text-[#62685f]">About</Link>
+                <span className="px-1.5">·</span>
+                <Link href="/premium" className="hover:text-[#62685f]">Privacy</Link>
+                <span className="px-1.5">·</span>
+                <span>Introvert Corner © 2026</span>
+              </p>
             </div>
-          </div>
-        </section>
+          </aside>
+        </div>
 
-        <section className="bg-gradient-to-r from-indigo-600 to-indigo-700 py-16 px-4">
-          <div className="max-w-4xl mx-auto text-center">
-            <h2 className="text-4xl font-bold text-white mb-4">Ready to Join?</h2>
-            <p className="text-indigo-100 text-lg mb-8">
-              Create your account today and find your community of like-minded introverts.
-            </p>
-            <Button size="lg" variant="secondary" asChild>
-              <Link href="/register">Start Free Trial</Link>
-            </Button>
+        <div className="mx-auto mt-8 max-w-7xl border-t border-[#e8e9e3] pt-5 text-center text-xs text-[#92968e] lg:hidden">
+          <div className="mb-3 flex justify-center gap-5">
+            <Link href="/discover" className="hover:text-[#52664e]">Discover</Link>
+            <Link href="/communities" className="hover:text-[#52664e]">Communities</Link>
+            <Link href="/blogs" className="hover:text-[#52664e]">Stories</Link>
           </div>
-        </section>
-
-        {/* Ad banner — placed after the CTA, never above the fold, so it never competes with sign-up conversion */}
-        <section className="py-8 px-4 bg-white">
-          <div className="max-w-4xl mx-auto">
-            <p className="text-[10px] uppercase tracking-wide text-gray-400 mb-1 text-center">Advertisement</p>
-            <AdUnit slot={AD_SLOTS.landingBanner} style={{ minHeight: 90 }} />
-          </div>
-        </section>
-
-        <footer className="bg-gray-900 text-gray-400 py-12 px-4">
-          <div className="max-w-6xl mx-auto">
-            <div className="grid md:grid-cols-4 gap-8 mb-8">
-              <div>
-                <h4 className="font-bold text-white mb-4">Introvert Corner</h4>
-                <p className="text-sm">Your safe space for authentic connection.</p>
-              </div>
-              <div>
-                <h4 className="font-bold text-white mb-4">Product</h4>
-                <ul className="space-y-2 text-sm">
-                  <li><Link href="#" className="hover:text-white">Features</Link></li>
-                  <li><Link href="#" className="hover:text-white">Pricing</Link></li>
-                  <li><Link href="#" className="hover:text-white">Blog</Link></li>
-                </ul>
-              </div>
-              <div>
-                <h4 className="font-bold text-white mb-4">Company</h4>
-                <ul className="space-y-2 text-sm">
-                  <li><Link href="#" className="hover:text-white">About</Link></li>
-                  <li><Link href="#" className="hover:text-white">Contact</Link></li>
-                  <li><Link href="#" className="hover:text-white">Careers</Link></li>
-                </ul>
-              </div>
-              <div>
-                <h4 className="font-bold text-white mb-4">Legal</h4>
-                <ul className="space-y-2 text-sm">
-                  <li><Link href="#" className="hover:text-white">Privacy</Link></li>
-                  <li><Link href="#" className="hover:text-white">Terms</Link></li>
-                  <li><Link href="#" className="hover:text-white">Security</Link></li>
-                </ul>
-              </div>
-            </div>
-            <div className="border-t border-gray-800 pt-8 text-center text-sm">
-              <p>&copy; 2026 Introvert Corner. All rights reserved.</p>
-            </div>
-          </div>
-        </footer>
+          <span>Introvert Corner · Your pace, your space.</span>
+        </div>
       </main>
     </>
   );

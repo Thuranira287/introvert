@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Card, CardBody, Button, Input } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { getGoogleAuthUrl } from '@/lib/api';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -12,6 +13,25 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const googleError = params.get('error');
+    if (!googleError) return;
+
+    setError(
+      googleError === 'google_not_configured'
+        ? 'Google sign-in is not configured right now. Please sign in with your email and password.'
+        : 'Google sign-in could not be completed. Please try again or sign in with your email and password.',
+    );
+    params.delete('error');
+    const remainingQuery = params.toString();
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${remainingQuery ? `?${remainingQuery}` : ''}${window.location.hash}`,
+    );
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,10 +123,8 @@ export default function LoginPage() {
             <Button
               variant="outline"
               fullWidth
-              onClick={() => {
-                const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
-                window.location.href = `${apiUrl}/auth/google`;
-              }}
+              type="button"
+              onClick={() => window.location.assign(getGoogleAuthUrl())}
             >
               <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
                 <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84c-.21 1.13-.84 2.09-1.8 2.73v2.27h2.91c1.7-1.57 2.69-3.88 2.69-6.64z" />

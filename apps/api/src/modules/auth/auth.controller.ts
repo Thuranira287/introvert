@@ -111,7 +111,11 @@ export class AuthController {
   @UseGuards(GoogleAuthGuard)
   @Get('google/callback')
   async googleAuthCallback(@Req() req: any, @Res() res: Response) {
-    const frontendUrl = this.config.get<string>('CORS_ORIGIN')?.split(',')[0] || 'http://localhost:3000';
+    const frontendUrl = (
+      this.config.get<string>('FRONTEND_URL') ||
+      this.config.get<string>('CORS_ORIGIN')?.split(',')[0] ||
+      'http://localhost:3000'
+    ).replace(/\/+$/, '');
 
     try {
       const result = await this.authService.loginWithGoogle(req.user);

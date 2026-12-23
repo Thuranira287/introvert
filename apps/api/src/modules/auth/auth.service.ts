@@ -248,6 +248,10 @@ export class AuthService {
     });
 
     if (existingOAuth) {
+      if (!existingOAuth.user.isActive) {
+        throw new UnauthorizedException('Account is disabled');
+      }
+
       await this.prisma.user.update({ where: { id: existingOAuth.userId }, data: { lastLoginAt: new Date() } });
       const tokens = await this.issueTokens(
         existingOAuth.user.id,
@@ -278,6 +282,10 @@ export class AuthService {
         },
         include: { profile: true },
       });
+    }
+
+    if (!user.isActive) {
+      throw new UnauthorizedException('Account is disabled');
     }
 
     await this.prisma.oAuthAccount.create({

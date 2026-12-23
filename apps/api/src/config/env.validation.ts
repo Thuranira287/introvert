@@ -61,6 +61,26 @@ class EnvironmentVariables {
   @IsString()
   @IsOptional()
   FRONTEND_URL?: string;
+
+  @IsString()
+  @IsOptional()
+  GOOGLE_CLIENT_ID?: string;
+
+  @IsString()
+  @IsOptional()
+  GOOGLE_CLIENT_SECRET?: string;
+
+  @IsString()
+  @IsOptional()
+  GOOGLE_CALLBACK_URL?: string;
+
+  @IsString()
+  @IsOptional()
+  GOOGLE_IOS_CLIENT_ID?: string;
+
+  @IsString()
+  @IsOptional()
+  GOOGLE_ANDROID_CLIENT_ID?: string;
 }
 
 const MIN_PRODUCTION_SECRET_LENGTH = 32;
@@ -84,6 +104,15 @@ export function validate(config: Record<string, unknown>) {
   if (process.env.NODE_ENV === 'production') {
     if (!validatedConfig.CORS_ORIGIN) {
       throw new Error('CORS_ORIGIN must be set in production');
+    }
+
+    const hasGoogleClientId = Boolean(validatedConfig.GOOGLE_CLIENT_ID);
+    const hasGoogleClientSecret = Boolean(validatedConfig.GOOGLE_CLIENT_SECRET);
+    if (hasGoogleClientId !== hasGoogleClientSecret) {
+      throw new Error('GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together');
+    }
+    if (hasGoogleClientId && !validatedConfig.GOOGLE_CALLBACK_URL) {
+      throw new Error('GOOGLE_CALLBACK_URL must be set when Google sign-in is enabled');
     }
 
     const weak = (['JWT_SECRET', 'JWT_REFRESH_SECRET'] as const).filter((key) => {

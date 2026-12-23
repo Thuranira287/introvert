@@ -38,6 +38,22 @@ describe('validate', () => {
       expect(() => validate({ ...valid, JWT_REFRESH_SECRET: 'short' })).toThrow('JWT_REFRESH_SECRET');
     });
 
+    it('requires both Google web OAuth credentials when either is configured', () => {
+      expect(() => validate({ ...valid, GOOGLE_CLIENT_ID: 'web-client-id' })).toThrow(
+        'GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together',
+      );
+    });
+
+    it('requires the Google callback URL when web OAuth is configured', () => {
+      expect(() =>
+        validate({
+          ...valid,
+          GOOGLE_CLIENT_ID: 'web-client-id',
+          GOOGLE_CLIENT_SECRET: 'web-client-secret',
+        }),
+      ).toThrow('GOOGLE_CALLBACK_URL must be set');
+    });
+
     it('fails fast when a required variable is missing', () => {
       const { DATABASE_URL, ...withoutDatabase } = valid;
 

@@ -14,6 +14,7 @@ describe('AuthService', () => {
   let prisma: {
     user: Record<string, jest.Mock>;
     refreshToken: Record<string, jest.Mock>;
+    oAuthAccount: Record<string, jest.Mock>;
     passwordResetToken: Record<string, jest.Mock>;
     emailVerificationToken: Record<string, jest.Mock>;
     $transaction: jest.Mock;
@@ -32,6 +33,10 @@ describe('AuthService', () => {
         findUnique: jest.fn(),
         update: jest.fn(),
         updateMany: jest.fn(),
+      },
+      oAuthAccount: {
+        findUnique: jest.fn(),
+        create: jest.fn(),
       },
       passwordResetToken: {
         create: jest.fn(),
@@ -123,6 +128,75 @@ describe('AuthService', () => {
       await expect(service.login({ email: 'nope@example.com', password: 'x' })).rejects.toThrow(
         UnauthorizedException,
       );
+    });
+
+    describe('loginWithGoogle', () => {
+      it('links an active existing account and issues application tokens', async () => {
+        prisma.oAuthAccount.findUnique.mockResolvedValue(null);
+        prisma.user.findUnique.mockResolvedValue({
+          id: 'u1',
+          isActive: true,
+          email: 'user@example.com',
+          username: 'user',
+          role: 'USER',
+          profile: {},
+        });
+        prisma.user.update.mockResolvedValue({});
+        prisma.oAuthAccount.create.mockResolvedValue({});
+        prisma.refreshToken.create.mockResolvedValue({});
+
+        const result = await service.loginWithGoogle({
+          googleId: 'google-1',
+          email: 'user@example.com',
+          displayName: 'User',
+        });
+
+        expect(prisma.oAuthAccount.create).toHaveBeenCalledWith({
+          data: { userId: 'u1', provider: 'google', providerUserId: 'google-1' },
+        });
+        expect(result.accessToken).toBe('signed.jwt.token');
+        expect(result.isNewUser).toBe(false);
+      });
+
+      it('rejects a disabled account linked to the Google identity', async () => {
+        prisma.oAuthAccount.findUnique.mockResolvedValue({
+          userId: 'u1',
+          user: { id: 'u1', isActive: false, email: 'user@example.com', username: 'user', role: 'USER', profile: {} },
+        });
+
+        await expect(
+          service.loginWithGoogle({
+            googleId: 'google-1',
+            email: 'user@example.com',
+            displayName: 'User',
+          }),
+        ).rejects.toThrow(UnauthorizedException);
+
+        expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+      });
+
+      it('rejects a disabled password account before linking its email to Google', async () => {
+        prisma.oAuthAccount.findUnique.mockResolvedValue(null);
+        prisma.user.findUnique.mockResolvedValue({
+          id: 'u1',
+          isActive: false,
+          email: 'user@example.com',
+          username: 'user',
+          role: 'USER',
+          profile: {},
+        });
+
+        await expect(
+          service.loginWithGoogle({
+            googleId: 'google-1',
+            email: 'user@example.com',
+            displayName: 'User',
+          }),
+        ).rejects.toThrow(UnauthorizedException);
+
+        expect(prisma.oAuthAccount.create).not.toHaveBeenCalled();
+        expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+      });
     });
 
     it('throws UnauthorizedException for an incorrect password', async () => {

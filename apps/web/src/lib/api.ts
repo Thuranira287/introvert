@@ -1,6 +1,18 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1').replace(/\/+$/, '');
+const AUTH_ENDPOINTS_WITHOUT_REFRESH = new Set([
+  '/auth/login',
+  '/auth/register',
+  '/auth/refresh-token',
+  '/auth/logout',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+  '/auth/verify-email',
+  '/auth/google/mobile',
+]);
+
+export const getGoogleAuthUrl = () => `${API_BASE_URL.replace(/\/+$/, '')}/auth/google`;
 
 /**
  * Token storage: localStorage, for simplicity in this scaffold.
@@ -56,8 +68,8 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    // Don't attempt to refresh the refresh-token call itself, or login/register.
-    if (originalRequest.url?.includes('/auth/')) {
+    const requestPath = originalRequest.url?.split('?')[0].replace(/\/+$/, '');
+    if (requestPath && AUTH_ENDPOINTS_WITHOUT_REFRESH.has(requestPath)) {
       return Promise.reject(error);
     }
 

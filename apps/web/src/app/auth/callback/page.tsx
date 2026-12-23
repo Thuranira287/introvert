@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
+import { useEffect, useRef, useState, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { Spinner } from '@/components/ui';
@@ -11,8 +11,12 @@ function CallbackInner() {
   const router = useRouter();
   const { refreshUser } = useAuth();
   const [error, setError] = useState('');
+  const hasProcessedCallback = useRef(false);
 
   useEffect(() => {
+    if (hasProcessedCallback.current) return;
+    hasProcessedCallback.current = true;
+
     // Tokens arrive in the URL fragment (#...), not the query string, so
     // they never get logged by servers or proxies along the redirect path.
     // The fragment is only readable client-side via window.location.hash.
@@ -20,6 +24,7 @@ function CallbackInner() {
     const params = new URLSearchParams(hash);
     const accessToken = params.get('accessToken');
     const refreshToken = params.get('refreshToken');
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
 
     if (!accessToken || !refreshToken) {
       setError('Google sign-in did not complete. Please try again.');
@@ -29,7 +34,12 @@ function CallbackInner() {
     tokenStorage.setTokens(accessToken, refreshToken);
 
     (async () => {
-      await refreshUser();
+      const user = await refreshUser();
+      if (!user) {
+        tokenStorage.clear();
+        setError('We couldn’t verify your Google sign-in. Please try again.');
+        return;
+      }
       router.replace('/dashboard');
     })();
   }, [router, refreshUser]);

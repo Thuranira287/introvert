@@ -22,7 +22,7 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
   register: (data: { email: string; username: string; password: string; displayName: string }) => Promise<void>;
   logout: () => Promise<void>;
-  refreshUser: () => Promise<void>;
+  refreshUser: () => Promise<AuthUser | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -32,12 +32,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
 
-  const fetchMe = useCallback(async () => {
+  const fetchMe = useCallback(async (): Promise<AuthUser | null> => {
     try {
       const response = await api.get('/auth/me');
-      setUser(response.data.data);
+      const currentUser = response.data.data as AuthUser;
+      setUser(currentUser);
+      return currentUser;
     } catch {
       setUser(null);
+      return null;
     }
   }, []);
 
