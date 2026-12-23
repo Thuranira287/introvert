@@ -5,11 +5,12 @@ import { useState, useEffect } from 'react';
 import { Card, CardBody, CardHeader, Avatar, Button, Spinner } from '@/components/ui';
 import { Header } from '@/components/Header';
 import { EmailVerificationBanner } from '@/components/EmailVerificationBanner';
+import { MediaFeed } from '@/components/MediaFeed';
 import { AdUnit } from '@/components/ads/AdUnit';
 import { AD_SLOTS } from '@/components/ads/ad-slots';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import api from '@/lib/api';
-import { Bot, Heart, MessageSquare, ArrowRight } from 'lucide-react';
+import { Bot, Heart, MessageSquare, ArrowRight, BookOpen, CalendarDays, Compass, Users } from 'lucide-react';
 import { logger } from '@/lib/logger';
 
 interface BlogSummary {
@@ -95,19 +96,55 @@ export default function DashboardPage() {
     <>
       <Header />
 
-      <main className="bg-gray-50 min-h-screen py-8 px-4">
+      <main className="min-h-screen bg-[#f6f6f3] px-4 py-6 sm:px-6">
         <div className="max-w-6xl mx-auto">
           {user.isEmailVerified === false && <EmailVerificationBanner />}
 
-          <div className="mb-8">
-            <h1 className="text-4xl font-bold text-gray-900 mb-2">
+          <div className="mb-6">
+            <h1 className="text-3xl font-semibold tracking-tight text-[#344737] mb-1">
               Welcome back, {user.displayName}!
             </h1>
-            <p className="text-gray-600">Discover new connections and conversations in your community</p>
+            <p className="text-sm text-[#7b8178]">A little space for your people, thoughts, and good moments.</p>
           </div>
 
-          <div className="grid lg:grid-cols-3 gap-8">
-            <div className="lg:col-span-2 space-y-6">
+          <div className="grid gap-6 lg:grid-cols-[205px_minmax(0,1fr)_280px] lg:gap-7">
+            <aside className="hidden lg:block">
+              <div className="sticky top-24 space-y-4">
+                <Card className="border-[#e8e9e3]">
+                  <CardBody className="p-3">
+                    <p className="px-2 pb-2 pt-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#969b92]">
+                      Your corner
+                    </p>
+                    <nav aria-label="Dashboard navigation" className="space-y-1">
+                      {[
+                        { label: 'Discover people', href: '/discover', icon: Compass },
+                        { label: 'Communities', href: '/communities', icon: Users },
+                        { label: 'Stories & blogs', href: '/blogs', icon: BookOpen },
+                        { label: 'Gentle gatherings', href: '/events', icon: CalendarDays },
+                      ].map(({ label, href, icon: Icon }) => (
+                        <Link
+                          key={label}
+                          href={href}
+                          className="flex items-center gap-3 rounded-xl px-2.5 py-2.5 text-xs font-medium text-[#646b61] transition hover:bg-[#f1f3ee] hover:text-[#344737]"
+                        >
+                          <Icon size={16} strokeWidth={1.8} /> {label}
+                        </Link>
+                      ))}
+                    </nav>
+                  </CardBody>
+                </Card>
+                <div className="rounded-2xl bg-[#344737] p-4 text-white">
+                  <p className="text-sm font-semibold">Your pace is enough.</p>
+                  <p className="mt-1.5 text-xs leading-5 text-white/70">
+                    Take what you need from this space, and leave the rest for later.
+                  </p>
+                </div>
+              </div>
+            </aside>
+
+            <div className="min-w-0 space-y-5">
+              <MediaFeed />
+
               <Card hoverable className="bg-gradient-to-r from-indigo-50 to-indigo-100 border-indigo-200">
                 <CardBody>
                   <div className="flex items-center justify-between">
@@ -187,7 +224,7 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            <div className="space-y-6">
+            <aside className="space-y-5">
               <Card>
                 <CardHeader>
                   <h3 className="font-bold text-gray-900">Your Story</h3>
@@ -266,7 +303,7 @@ export default function DashboardPage() {
                 <p className="text-[10px] uppercase tracking-wide text-gray-400 mb-1 px-1">Advertisement</p>
                 <AdUnit slot={AD_SLOTS.dashboardSidebar} style={{ minHeight: 250 }} />
               </Card>
-            </div>
+            </aside>
           </div>
         </div>
       </main>

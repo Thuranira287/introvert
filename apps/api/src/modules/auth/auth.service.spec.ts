@@ -541,5 +541,12 @@ describe('AuthService', () => {
       await service.resendVerification('u1');
       expect(emailService.sendEmailVerification).toHaveBeenCalledTimes(1);
     });
+
+    it('reports whether the verification email was actually delivered', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'u1', email: 'a@example.com', isEmailVerified: false });
+      emailService.sendEmailVerification.mockResolvedValue(false);
+
+      await expect(service.resendVerification('u1')).resolves.toEqual({ success: true, sent: false });
+    });
   });
 });

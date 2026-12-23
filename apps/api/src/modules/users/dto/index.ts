@@ -1,4 +1,4 @@
-import { IsArray, IsBoolean, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsArray, IsBoolean, IsInt, IsOptional, IsString, IsUrl, Max, MaxLength, Min } from 'class-validator';
 
 export class UpdateUserProfileDto {
   @IsOptional()
@@ -7,15 +7,22 @@ export class UpdateUserProfileDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   bio?: string;
 
   @IsOptional()
   @IsString()
-  avatarUrl?: string;
+  @MaxLength(30)
+  phone?: string;
 
   @IsOptional()
-  @IsString()
-  coverUrl?: string;
+  @IsBoolean()
+  phonePublic?: boolean;
+
+  @IsOptional()
+  @IsUrl({ require_protocol: true })
+  @MaxLength(2048)
+  websiteUrl?: string;
 
   @IsOptional()
   @IsString()

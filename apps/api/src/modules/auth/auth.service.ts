@@ -60,10 +60,10 @@ export class AuthService {
 
     const tokens = await this.issueTokens(user.id, user.email, user.username, user.role);
 
-    await this.sendVerificationEmail(user.id, user.email);
+    const verificationEmailSent = await this.sendVerificationEmail(user.id, user.email);
 
     this.logger.log(`User registered: ${user.id}`);
-    return { user: this.sanitize(user), ...tokens };
+    return { user: this.sanitize(user), ...tokens, verificationEmailSent };
   }
 
   async login(dto: LoginDto) {
@@ -172,7 +172,11 @@ export class AuthService {
         }),
       ]);
 
-      await this.emailService.sendPasswordReset(user.email, `${this.getFrontendUrl()}/reset-password?token=${token}`);
+      try {
+        await this.emailService.sendPasswordReset(user.email, `${this.getFrontendUrl()}/reset-password?token=${token}`);
+      } catch {
+        this.logger.error(`Could not send password reset email for user ${user.id}`);
+      }
     }
 
     return { success: true, message: 'If that email is registered, a reset link has been sent.' };
@@ -214,13 +218,13 @@ export class AuthService {
   async resendVerification(userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (user && !user.isEmailVerified) {
-      await this.sendVerificationEmail(user.id, user.email);
+      return { success: true, sent: await this.sendVerificationEmail(user.id, user.email) };
     }
-    return { success: true };
+    return { success: true, sent: false };
   }
 
-  /** Never throws: a failure to prepare or send the email must not fail registration. */
-  private async sendVerificationEmail(userId: string, email: string): Promise<void> {
+  /** Delivery failures leave the account unverified and are reported for the user to retry. */
+  private async sendVerificationEmail(userId: string, email: string): Promise<boolean> {
     try {
       const token = crypto.randomBytes(32).toString('hex');
       await this.prisma.$transaction([
@@ -229,9 +233,10 @@ export class AuthService {
           data: { token: hashToken(token), userId, expiresAt: new Date(Date.now() + VERIFICATION_TOKEN_TTL_MS) },
         }),
       ]);
-      await this.emailService.sendEmailVerification(email, `${this.getFrontendUrl()}/verify-email?token=${token}`);
+      return await this.emailService.sendEmailVerification(email, `${this.getFrontendUrl()}/verify-email?token=${token}`);
     } catch (error) {
       this.logger.error(`Could not issue a verification email for user ${userId}`, (error as Error).stack);
+      return false;
     }
   }
 

@@ -27,6 +27,7 @@ import { FriendshipsModule } from './modules/friendships/friendships.module';
 import { SearchModule } from './modules/search/search.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { CreatorModule } from './modules/creator/creator.module';
+import { MediaModule } from './modules/media/media.module';
 
 @Module({
   imports: [
@@ -59,6 +60,7 @@ import { CreatorModule } from './modules/creator/creator.module';
     SearchModule,
     AdminModule,
     CreatorModule,
+    MediaModule,
   ],
   providers: [
     // JWT auth applied globally; individual routes opt out with @Public()

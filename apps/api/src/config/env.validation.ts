@@ -52,11 +52,11 @@ class EnvironmentVariables {
 
   @IsString()
   @IsOptional()
-  RESEND_API_KEY?: string;
+  SENDGRID_API_KEY?: string;
 
   @IsString()
   @IsOptional()
-  EMAIL_FROM?: string;
+  EMAIL_SENDER?: string;
 
   @IsString()
   @IsOptional()
@@ -81,6 +81,18 @@ class EnvironmentVariables {
   @IsString()
   @IsOptional()
   GOOGLE_ANDROID_CLIENT_ID?: string;
+
+  @IsString()
+  @IsOptional()
+  CLOUDINARY_CLOUD_NAME?: string;
+
+  @IsString()
+  @IsOptional()
+  CLOUDINARY_API_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  CLOUDINARY_API_SECRET?: string;
 }
 
 const MIN_PRODUCTION_SECRET_LENGTH = 32;
@@ -113,6 +125,9 @@ export function validate(config: Record<string, unknown>) {
     }
     if (hasGoogleClientId && !validatedConfig.GOOGLE_CALLBACK_URL) {
       throw new Error('GOOGLE_CALLBACK_URL must be set when Google sign-in is enabled');
+    }
+    if (!validatedConfig.SENDGRID_API_KEY || !validatedConfig.EMAIL_SENDER) {
+      throw new Error('SENDGRID_API_KEY and EMAIL_SENDER must be set in production');
     }
 
     const weak = (['JWT_SECRET', 'JWT_REFRESH_SECRET'] as const).filter((key) => {

@@ -10,6 +10,8 @@ describe('validate', () => {
     DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
     JWT_SECRET: 'a'.repeat(32),
     CORS_ORIGIN: 'https://app.example.com',
+    SENDGRID_API_KEY: 'SG.test-key',
+    EMAIL_SENDER: 'verified@example.com',
   };
 
   afterEach(() => {
@@ -28,6 +30,12 @@ describe('validate', () => {
       const { CORS_ORIGIN, ...withoutCors } = valid;
 
       expect(() => validate(withoutCors)).toThrow('CORS_ORIGIN');
+    });
+
+    it('requires SendGrid configuration for production verification emails', () => {
+      const { SENDGRID_API_KEY, EMAIL_SENDER, ...withoutSendGrid } = valid;
+
+      expect(() => validate(withoutSendGrid)).toThrow('SENDGRID_API_KEY and EMAIL_SENDER');
     });
 
     it('rejects a short JWT_SECRET', () => {

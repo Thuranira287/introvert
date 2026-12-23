@@ -17,6 +17,8 @@ export function useRequireAuth() {
   useEffect(() => {
     if (!isLoading && !user) {
       router.push('/login');
+    } else if (!isLoading && user?.isEmailVerified === false) {
+      router.replace('/verify-email/pending');
     }
   }, [isLoading, user, router]);
 

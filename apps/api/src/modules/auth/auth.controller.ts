@@ -4,6 +4,7 @@ import { Throttle } from '@nestjs/throttler';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service';
 import { Public } from '../../common/decorators/public.decorator';
+import { AllowUnverified } from '../../common/decorators/allow-unverified.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/auth.guard';
 import { GoogleAuthGuard } from '../../common/guards/google-auth.guard';
@@ -56,6 +57,7 @@ export class AuthController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @AllowUnverified()
   @Get('me')
   getMe(@CurrentUser('id') userId: string) {
     return this.authService.getMe(userId);
@@ -89,6 +91,7 @@ export class AuthController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @AllowUnverified()
   @Throttle(limit(3))
   @Post('resend-verification')
   resendVerification(@CurrentUser('id') userId: string) {

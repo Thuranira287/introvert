@@ -89,6 +89,11 @@ enum VerificationType {
   PREMIUM
 }
 
+enum MediaType {
+  IMAGE
+  VIDEO
+}
+
 enum AchievementCriteriaType {
   BLOG_COUNT
   COMMUNITY_POST_COUNT
@@ -122,6 +127,7 @@ model User {
   premiumExpiresAt DateTime?
 
   profile             Profile?
+  mediaPosts          MediaPost[]
   refreshTokens       RefreshToken[]
   oauthAccounts       OAuthAccount[]
 
@@ -177,6 +183,9 @@ model Profile {
   bio         String?
   avatarUrl   String?
   coverUrl    String?
+  phone       String?
+  phonePublic Boolean  @default(false)
+  websiteUrl  String?
   interests   String[]
   location    String?
   isPublic    Boolean  @default(true)
@@ -184,6 +193,21 @@ model Profile {
   adsEnabled  Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+}
+
+model MediaPost {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  caption    String?   @db.VarChar(500)
+  mediaUrl   String
+  publicId   String
+  mediaType  MediaType
+  fileSize   Int
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([userId, createdAt])
 }
 
 model EmailVerificationToken {

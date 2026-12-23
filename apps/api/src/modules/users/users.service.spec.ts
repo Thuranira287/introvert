@@ -15,8 +15,8 @@ describe('UsersService', () => {
 
   beforeEach(async () => {
     prisma = {
-      user: { findUnique: jest.fn(), count: jest.fn(), update: jest.fn() },
-      follow: { create: jest.fn(), deleteMany: jest.fn() },
+      user: { findUnique: jest.fn(), findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn(), update: jest.fn() },
+      follow: { create: jest.fn(), findUnique: jest.fn(), deleteMany: jest.fn() },
       profile: { upsert: jest.fn() },
       $transaction: jest.fn((operations: Promise<unknown>[]) => Promise.all(operations)),
     };
@@ -124,6 +124,35 @@ describe('UsersService', () => {
       const upsert = prisma.profile.upsert.mock.calls[0][0];
       expect(upsert.update).toEqual({ bio: 'x' });
       expect(upsert.create).toEqual({ userId: 'u1', bio: 'x' });
+    });
+
+    describe('profile phone privacy', () => {
+      it('does not expose a private phone number to other profile viewers', async () => {
+        prisma.user.findFirst.mockResolvedValue({
+          id: 'target',
+          profile: { phone: '+15551234567', phonePublic: false },
+          _count: { followers: 0, following: 0, blogs: 0 },
+        });
+        prisma.follow.findUnique.mockResolvedValue(null);
+
+        const profile = await service.findByUsername('target-name', 'viewer');
+
+        expect(profile.profile).not.toHaveProperty('phone');
+        expect(profile.profile.phonePublic).toBe(false);
+      });
+
+      it('exposes a phone number when the profile owner opts to show it', async () => {
+        prisma.user.findFirst.mockResolvedValue({
+          id: 'target',
+          profile: { phone: '+15551234567', phonePublic: true },
+          _count: { followers: 0, following: 0, blogs: 0 },
+        });
+        prisma.follow.findUnique.mockResolvedValue(null);
+
+        const profile = await service.findByUsername('target-name', 'viewer');
+
+        expect(profile.profile.phone).toBe('+15551234567');
+      });
     });
   });
 });

@@ -26,6 +26,7 @@ import PremiumScreen from '../screens/app/PremiumScreen';
 import ProfileScreen from '../screens/app/ProfileScreen';
 import SettingsScreen from '../screens/app/SettingsScreen';
 import UserDetailScreen from '../screens/app/UserDetailScreen';
+import EmailVerificationScreen from '../screens/auth/EmailVerificationScreen';
 import ForgotPasswordScreen from '../screens/auth/ForgotPasswordScreen';
 import LoginScreen from '../screens/auth/LoginScreen';
 import RegisterScreen from '../screens/auth/RegisterScreen';
@@ -197,5 +198,9 @@ export default function RootNavigator() {
     );
   }
 
-  return userToken ? <AppNavigator /> : <AuthNavigator />;
+  const { user } = useAuthStore();
+
+  if (!userToken) return <AuthNavigator />;
+  if (user?.isEmailVerified === false) return <EmailVerificationScreen />;
+  return <AppNavigator />;
 }

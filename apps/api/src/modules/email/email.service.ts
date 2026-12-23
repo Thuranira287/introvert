@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 
-const RESEND_ENDPOINT = 'https://api.resend.com/emails';
+const SENDGRID_ENDPOINT = 'https://api.sendgrid.com/v3/mail/send';
 const REQUEST_TIMEOUT_MS = 10_000;
 const DEFAULT_FROM = 'Introvert Corner <no-reply@introvertcorner.app>';
 
@@ -16,20 +16,19 @@ function maskEmail(email: string): string {
 }
 
 /**
- * Transactional email via Resend. Delivery failures are logged but never
- * thrown: callers such as forgot-password must respond identically whether
- * or not an address exists, so an email error must not change the response.
+ * Transactional email via SendGrid. Provider failures are logged and surfaced
+ * to callers so verification-email failures are visible in API logs.
  */
 @Injectable()
 export class EmailService {
   private readonly logger = new Logger(EmailService.name);
   private readonly apiKey?: string;
-  private readonly from: string;
+  private readonly sender: string;
   private readonly isProduction: boolean;
 
   constructor(config: ConfigService) {
-    this.apiKey = config.get<string>('RESEND_API_KEY') || undefined;
-    this.from = config.get<string>('EMAIL_FROM') || DEFAULT_FROM;
+    this.apiKey = config.get<string>('SENDGRID_API_KEY') || undefined;
+    this.sender = config.get<string>('EMAIL_SENDER') || DEFAULT_FROM;
     this.isProduction = process.env.NODE_ENV === 'production';
   }
 
@@ -40,21 +39,25 @@ export class EmailService {
     }
 
     const safeUrl = escapeHtml(resetUrl);
-    await this.send(
-      to,
-      'Reset your Introvert Corner password',
-      `<p>We received a request to reset your password.</p>
+    try {
+      await this.send(
+        to,
+        'Reset your Introvert Corner password',
+        `<p>We received a request to reset your password.</p>
 <p><a href="${safeUrl}">Choose a new password</a></p>
 <p>This link expires in one hour. If you didn't request it, you can safely ignore this email.</p>`,
-    );
+      );
+    } catch {
+      // Keep the response generic so password-reset requests don't reveal whether an address exists.
+    }
   }
 
-  async sendEmailVerification(to: string, verifyUrl: string): Promise<void> {
+  async sendEmailVerification(to: string, verifyUrl: string): Promise<boolean> {
     if (!this.apiKey && !this.isProduction) {
       this.logger.log(`Email verification link for ${maskEmail(to)}: ${verifyUrl}`);
     }
 
-    await this.send(
+    return this.send(
       to,
       'Verify your Introvert Corner email',
       `<p>Welcome to Introvert Corner.</p>
@@ -63,20 +66,36 @@ export class EmailService {
     );
   }
 
-  private async send(to: string, subject: string, html: string): Promise<void> {
+  private async send(to: string, subject: string, html: string): Promise<boolean> {
     if (!this.apiKey) {
-      this.logger.warn(`Email "${subject}" to ${maskEmail(to)} was not sent: RESEND_API_KEY is not configured`);
-      return;
+      this.logger.warn(`Email "${subject}" to ${maskEmail(to)} was not sent: SENDGRID_API_KEY is not configured`);
+      if (this.isProduction) throw new Error('SendGrid is not configured');
+      return false;
     }
+
+    const senderMatch = this.sender.match(/^(.*?)\s*<([^<>]+)>$/);
+    const from = senderMatch
+      ? { email: senderMatch[2].trim(), name: senderMatch[1].trim() || 'Introvert Corner' }
+      : { email: this.sender };
 
     try {
       await axios.post(
-        RESEND_ENDPOINT,
-        { from: this.from, to: [to], subject, html },
+        SENDGRID_ENDPOINT,
+        {
+          personalizations: [{ to: [{ email: to }] }],
+          from,
+          subject,
+          content: [{ type: 'text/html', value: html }],
+        },
         { headers: { Authorization: `Bearer ${this.apiKey}` }, timeout: REQUEST_TIMEOUT_MS },
       );
+      return true;
     } catch (error) {
-      this.logger.error(`Failed to send email "${subject}" to ${maskEmail(to)}`, (error as Error).message);
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      this.logger.error(
+        `Failed to send email "${subject}" to ${maskEmail(to)}${status ? ` (SendGrid HTTP ${status})` : ''}`,
+      );
+      throw new Error('Transactional email delivery failed');
     }
   }
 }

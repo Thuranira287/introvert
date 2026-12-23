@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import React, { useEffect, useState } from 'react';
-import { Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
+import { Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import api from '../../services/api';
@@ -10,6 +10,9 @@ export default function EditProfileScreen({ navigation }: any) {
   const [displayName, setDisplayName] = useState('');
   const [bio, setBio] = useState('');
   const [location, setLocation] = useState('');
+  const [phone, setPhone] = useState('');
+  const [phonePublic, setPhonePublic] = useState(false);
+  const [websiteUrl, setWebsiteUrl] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
   const { data: profile, isLoading } = useQuery({
@@ -25,11 +28,21 @@ export default function EditProfileScreen({ navigation }: any) {
       setDisplayName(profile.displayName ?? '');
       setBio(profile.profile?.bio ?? '');
       setLocation(profile.profile?.location ?? '');
+      setPhone(profile.profile?.phone ?? '');
+      setPhonePublic(profile.profile?.phonePublic ?? false);
+      setWebsiteUrl(profile.profile?.websiteUrl ?? '');
     }
   }, [profile]);
 
   const saveMutation = useMutation({
-    mutationFn: async () => api.patch('/users/me/profile', { displayName, bio, location }),
+    mutationFn: async () => api.patch('/users/me/profile', {
+      displayName,
+      bio: bio || null,
+      location: location || null,
+      phone: phone || null,
+      phonePublic,
+      websiteUrl: websiteUrl || null,
+    }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users', 'me'] });
       navigation.goBack();
@@ -63,6 +76,31 @@ export default function EditProfileScreen({ navigation }: any) {
         <Text style={styles.label}>Location</Text>
         <TextInput style={styles.input} value={location} onChangeText={setLocation} placeholder="City, Country" />
 
+        <Text style={styles.label}>Phone number</Text>
+        <TextInput
+          style={styles.input}
+          value={phone}
+          onChangeText={setPhone}
+          placeholder="Your phone number"
+          keyboardType="phone-pad"
+          maxLength={30}
+        />
+        <View style={styles.privacyRow}>
+          <Text style={styles.privacyLabel}>Show my phone number on my profile</Text>
+          <Switch value={phonePublic} onValueChange={setPhonePublic} />
+        </View>
+
+        <Text style={styles.label}>Website</Text>
+        <TextInput
+          style={styles.input}
+          value={websiteUrl}
+          onChangeText={setWebsiteUrl}
+          placeholder="https://example.com"
+          keyboardType="url"
+          autoCapitalize="none"
+          maxLength={2048}
+        />
+
         <TouchableOpacity
           style={[styles.saveButton, isSaving && styles.saveButtonDisabled]}
           onPress={() => {
@@ -92,6 +130,8 @@ const styles = StyleSheet.create({
     color: '#111827',
   },
   textArea: { minHeight: 90, textAlignVertical: 'top' },
+  privacyRow: { marginTop: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  privacyLabel: { flex: 1, fontSize: 13, color: '#4b5563' },
   saveButton: {
     backgroundColor: '#4f46e5',
     borderRadius: 10,

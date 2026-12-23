@@ -50,11 +50,6 @@ export const Header: React.FC = () => {
               <Link href="/ai-chat" className="text-gray-600 hover:text-gray-900 font-medium">
                 AI Assistant
               </Link>
-              {['ADMIN', 'SUPER_ADMIN'].includes(user.role) && (
-                <Link href="/admin" className="text-indigo-600 hover:text-indigo-700 font-medium">
-                  Admin
-                </Link>
-              )}
             </nav>
           )}
 

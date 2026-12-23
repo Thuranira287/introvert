@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, useEffect, useCallback } from 'react';
+import { FormEvent, useState, useEffect, useCallback, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import { Card, CardBody, Avatar, Button, Badge, Spinner } from '@/components/ui';
 import { Header } from '@/components/Header';
+import { MediaFeed } from '@/components/MediaFeed';
 import { VerificationBadge } from '@/components/VerificationBadge';
 import { AchievementsGrid } from '@/components/AchievementsGrid';
 import { AnalyticsDashboard } from '@/components/AnalyticsDashboard';
@@ -14,8 +15,9 @@ import { AD_SLOTS } from '@/components/ads/ad-slots';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
-import { Heart, MapPin, Sparkles } from 'lucide-react';
+import { Globe2, Heart, ImagePlus, MapPin, Pencil, Phone, Sparkles } from 'lucide-react';
 import { logger } from '@/lib/logger';
+import { getErrorMessage } from '@/lib/errors';
 
 interface ProfileData {
   id: string;
@@ -24,7 +26,16 @@ interface ProfileData {
   isFollowing: boolean;
   isVerified?: boolean;
   verificationType?: 'ADMIN_GRANTED' | 'PREMIUM' | null;
-  profile?: { bio?: string; interests?: string[]; location?: string; adsEnabled?: boolean };
+  profile?: {
+    bio?: string;
+    phone?: string;
+    phonePublic?: boolean;
+    websiteUrl?: string;
+    avatarUrl?: string;
+    interests?: string[];
+    location?: string;
+    adsEnabled?: boolean;
+  };
   _count: { followers: number; following: number; blogs: number };
 }
 
@@ -37,7 +48,7 @@ interface UserBlog {
   _count: { likes: number };
 }
 
-type Tab = 'blogs' | 'achievements' | 'about' | 'dashboard' | 'earnings';
+type Tab = 'posts' | 'blogs' | 'achievements' | 'about' | 'dashboard' | 'earnings';
 
 function initialsOf(name: string) {
   return name.split(' ').map((n) => n[0]).join('').toUpperCase();
@@ -52,6 +63,12 @@ export default function ProfilePage() {
   const [activeTab, setActiveTab] = useState<Tab>('blogs');
   const [isLoading, setIsLoading] = useState(true);
   const [friendRequestSent, setFriendRequestSent] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [profileForm, setProfileForm] = useState({ bio: '', phone: '', phonePublic: false, websiteUrl: '' });
+  const avatarInput = useRef<HTMLInputElement>(null);
 
   const isOwnProfile = currentUser?.username === params.username;
 
@@ -119,6 +136,68 @@ export default function ProfilePage() {
     }
   };
 
+  const startEditing = () => {
+    if (!profile) return;
+    setProfileForm({
+      bio: profile.profile?.bio ?? '',
+      phone: profile.profile?.phone ?? '',
+      phonePublic: profile.profile?.phonePublic ?? false,
+      websiteUrl: profile.profile?.websiteUrl ?? '',
+    });
+    setProfileError('');
+    setIsEditing(true);
+  };
+
+  const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setIsSavingProfile(true);
+    setProfileError('');
+    try {
+      await api.patch('/users/me/profile', {
+        bio: profileForm.bio || null,
+        phone: profileForm.phone || null,
+        phonePublic: profileForm.phonePublic,
+        websiteUrl: profileForm.websiteUrl || null,
+      });
+      setIsEditing(false);
+      await fetchProfile();
+      await refreshUser();
+    } catch (err) {
+      setProfileError(getErrorMessage(err, 'Could not save your profile. Please try again.'));
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
+  const uploadAvatar = async (file?: File) => {
+    if (!file) return;
+    setProfileError('');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setProfileError('Choose a JPG, PNG, or WebP profile photo.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setProfileError('Profile photos must be 5 MB or smaller.');
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+    setIsUploadingAvatar(true);
+    try {
+      await api.post('/media/profile/avatar', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      await fetchProfile();
+      await refreshUser();
+    } catch (err) {
+      setProfileError(getErrorMessage(err, 'Could not upload your profile photo.'));
+    } finally {
+      setIsUploadingAvatar(false);
+      if (avatarInput.current) avatarInput.current.value = '';
+    }
+  };
+
   if (authLoading || !currentUser || isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -138,6 +217,7 @@ export default function ProfilePage() {
 
   const initials = initialsOf(profile.displayName);
   const tabs: Array<{ key: Tab; label: string }> = [
+    { key: 'posts', label: 'Moments' },
     { key: 'blogs', label: `Blogs (${blogs.length})` },
     { key: 'achievements', label: 'Achievements' },
     { key: 'about', label: 'About' },
@@ -153,7 +233,30 @@ export default function ProfilePage() {
           <Card className="mb-6">
             <CardBody className="p-8">
               <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
-                <Avatar size="xl" initials={initials} />
+                <div className="relative">
+                  <Avatar size="xl" initials={initials} src={profile.profile?.avatarUrl} />
+                  {isOwnProfile && (
+                    <>
+                      <input
+                        ref={avatarInput}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="sr-only"
+                        onChange={(event) => void uploadAvatar(event.target.files?.[0])}
+                        aria-label="Upload profile photo"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => avatarInput.current?.click()}
+                        disabled={isUploadingAvatar}
+                        className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[#344737] text-white shadow-sm hover:bg-[#26372a] disabled:opacity-60"
+                        aria-label={isUploadingAvatar ? 'Uploading profile photo' : 'Change profile photo'}
+                      >
+                        {isUploadingAvatar ? <Spinner size="sm" /> : <ImagePlus size={14} />}
+                      </button>
+                    </>
+                  )}
+                </div>
 
                 <div className="flex-1 text-center sm:text-left">
                   <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2 justify-center sm:justify-start">
@@ -188,7 +291,10 @@ export default function ProfilePage() {
                 <div className="flex flex-col gap-2 w-full sm:w-auto">
                   {isOwnProfile ? (
                     <>
-                      <Button variant="outline" asChild>
+                      <Button variant="outline" onClick={startEditing}>
+                        <Pencil size={15} /> Edit profile
+                      </Button>
+                      <Button variant="ghost" asChild>
                         <Link href="/dashboard">Back to Dashboard</Link>
                       </Button>
                       {!profile.verificationType && (
@@ -214,6 +320,57 @@ export default function ProfilePage() {
                   )}
                 </div>
               </div>
+              {profileError && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{profileError}</p>}
+              {isEditing && (
+                <form onSubmit={saveProfile} className="mt-6 grid gap-4 border-t border-gray-100 pt-5">
+                  <label className="grid gap-1.5 text-sm font-medium text-gray-700">
+                    Bio
+                    <textarea
+                      maxLength={500}
+                      rows={3}
+                      value={profileForm.bio}
+                      onChange={(event) => setProfileForm((current) => ({ ...current, bio: event.target.value }))}
+                      className="rounded-lg border border-gray-300 px-3 py-2 font-normal outline-none focus:border-[#71806c] focus:ring-2 focus:ring-[#e8ede4]"
+                    />
+                  </label>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="grid gap-1.5 text-sm font-medium text-gray-700">
+                      Phone number
+                      <input
+                        type="tel"
+                        maxLength={30}
+                        value={profileForm.phone}
+                        onChange={(event) => setProfileForm((current) => ({ ...current, phone: event.target.value }))}
+                        className="rounded-lg border border-gray-300 px-3 py-2 font-normal outline-none focus:border-[#71806c] focus:ring-2 focus:ring-[#e8ede4]"
+                      />
+                    </label>
+                    <label className="grid gap-1.5 text-sm font-medium text-gray-700">
+                      Website
+                      <input
+                        type="url"
+                        maxLength={2048}
+                        placeholder="https://example.com"
+                        value={profileForm.websiteUrl}
+                        onChange={(event) => setProfileForm((current) => ({ ...current, websiteUrl: event.target.value }))}
+                        className="rounded-lg border border-gray-300 px-3 py-2 font-normal outline-none focus:border-[#71806c] focus:ring-2 focus:ring-[#e8ede4]"
+                      />
+                    </label>
+                  </div>
+                  <label className="flex items-start gap-2 text-sm text-gray-600">
+                    <input
+                      type="checkbox"
+                      checked={profileForm.phonePublic}
+                      onChange={(event) => setProfileForm((current) => ({ ...current, phonePublic: event.target.checked }))}
+                      className="mt-1 accent-[#52664e]"
+                    />
+                    Show my phone number on my public profile
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="submit" isLoading={isSavingProfile} disabled={isSavingProfile}>Save profile</Button>
+                    <Button type="button" variant="outline" onClick={() => setIsEditing(false)} disabled={isSavingProfile}>Cancel</Button>
+                  </div>
+                </form>
+              )}
             </CardBody>
           </Card>
 
@@ -265,6 +422,8 @@ export default function ProfilePage() {
             </div>
           )}
 
+          {activeTab === 'posts' && <MediaFeed userId={profile.id} canPost={isOwnProfile} />}
+
           {activeTab === 'achievements' && <AchievementsGrid userId={profile.id} isOwnProfile={isOwnProfile} />}
 
           {activeTab === 'about' && (
@@ -278,6 +437,22 @@ export default function ProfilePage() {
                   <p className="text-gray-500 text-sm mt-3 flex items-center gap-1">
                     <MapPin size={14} /> {profile.profile.location}
                   </p>
+                )}
+                {profile.profile?.phone && (
+                  <p className="mt-3 flex items-center gap-1 text-sm text-gray-500">
+                    <Phone size={14} /> {profile.profile.phone}
+                    {!profile.profile.phonePublic && isOwnProfile && <span className="text-xs">(private)</span>}
+                  </p>
+                )}
+                {profile.profile?.websiteUrl && (
+                  <a
+                    href={profile.profile.websiteUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-3 inline-flex items-center gap-1 text-sm text-indigo-600 hover:text-indigo-700"
+                  >
+                    <Globe2 size={14} /> {profile.profile.websiteUrl}
+                  </a>
                 )}
               </CardBody>
             </Card>

@@ -29,7 +29,7 @@ export class UsersService {
     });
 
     if (!user) throw new NotFoundException('User not found');
-    return this.sanitizeUser(user);
+    return this.sanitizeUser(user, true);
   }
 
   async findByUsername(username: string, viewerId?: string) {
@@ -53,7 +53,7 @@ export class UsersService {
       isFollowing = Boolean(follow);
     }
 
-    return { ...this.sanitizeUser(user), isFollowing };
+    return { ...this.sanitizeUser(user, viewerId === user.id), isFollowing };
   }
 
   async findMany(query: { skip?: number; take?: number; search?: string; sortBy?: 'recent' | 'popular' }) {
@@ -208,7 +208,7 @@ export class UsersService {
   }
 
   async getTrendingUsers(limit = 10) {
-    return this.prisma.user.findMany({
+    const users = await this.prisma.user.findMany({
       where: { isActive: true },
       include: {
         profile: true,
@@ -217,6 +217,7 @@ export class UsersService {
       orderBy: [{ followers: { _count: 'desc' } }, { createdAt: 'desc' }],
       take: limit,
     });
+    return users.map((user) => this.sanitizeUser(user));
   }
 
   async getSuggestedUsers(userId: string, limit = 10) {
@@ -237,8 +238,16 @@ export class UsersService {
     return suggested.map((u) => this.sanitizeUser(u));
   }
 
-  private sanitizeUser(user: any) {
+  private sanitizeUser(user: any, includePrivateProfile = false) {
     const { passwordHash, twoFactorSecret, ...sanitized } = user;
+    if (sanitized.profile) {
+      const { phone, phonePublic, ...publicProfile } = sanitized.profile;
+      sanitized.profile = {
+        ...publicProfile,
+        phonePublic,
+        ...(includePrivateProfile || phonePublic ? { phone } : {}),
+      };
+    }
     return sanitized;
   }
 }

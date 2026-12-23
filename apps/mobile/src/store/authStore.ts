@@ -10,6 +10,7 @@ export interface User {
   username: string;
   displayName: string;
   avatar?: string;
+  isEmailVerified?: boolean;
   isVerified?: boolean;
   verificationType?: 'ADMIN_GRANTED' | 'PREMIUM' | null;
 }
