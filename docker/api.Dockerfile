@@ -27,4 +27,4 @@ COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
 COPY packages/database/prisma ./packages/database/prisma
 
 EXPOSE 4000
-CMD ["node", "apps/api/dist/main.js"]
+CMD ["sh", "-c", "npx prisma migrate deploy --schema=packages/database/prisma/schema.prisma && exec node apps/api/dist/main.js"]
