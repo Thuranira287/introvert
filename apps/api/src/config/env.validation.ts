@@ -28,6 +28,10 @@ class EnvironmentVariables {
 
   @IsString()
   @IsOptional()
+  GEMINI_API_KEY?: string;
+
+  @IsString()
+  @IsOptional()
   OPENAI_API_KEY?: string;
 
   @IsString()

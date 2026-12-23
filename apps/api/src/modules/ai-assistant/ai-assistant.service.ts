@@ -6,8 +6,11 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
+import { GoogleGenAI } from '@google/genai';
 import axios, { AxiosInstance } from 'axios';
 import * as crypto from 'crypto';
+
+const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 export const INTROVERT_PSYCHOLOGY_SYSTEM_PROMPT = `You are a compassionate and empathetic AI assistant specializing in supporting introverts. Your role is to:
 
@@ -36,11 +39,17 @@ export class AIAssistantService {
   private readonly logger = new Logger(AIAssistantService.name);
   private openaiClient: AxiosInstance;
   private ollamaClient: AxiosInstance;
+  private geminiClient?: GoogleGenAI;
 
   constructor(
     private configService: ConfigService,
     private prisma: PrismaService,
   ) {
+    const geminiApiKey = this.configService.get<string>('GEMINI_API_KEY');
+    if (geminiApiKey) {
+      this.geminiClient = new GoogleGenAI({ apiKey: geminiApiKey });
+    }
+
     this.openaiClient = axios.create({
       baseURL: 'https://api.openai.com/v1',
       headers: {
@@ -57,7 +66,7 @@ export class AIAssistantService {
 
   /**
    * Stream response from LLM
-   * Uses OpenAI if API key available, otherwise falls back to Ollama
+   * Prefers Gemini, then OpenAI, then Ollama.
    */
   async streamResponse(
     userId: string,
@@ -87,15 +96,62 @@ export class AIAssistantService {
         { role: 'user', content: userMessage },
       ];
 
-      const useOpenAI = Boolean(this.configService.get('OPENAI_API_KEY'));
-      const stream = useOpenAI
-        ? this.streamOpenAI(messages, userId, resolvedConversationId)
-        : this.streamOllama(messages, userId, resolvedConversationId);
+      const stream = this.geminiClient
+        ? this.streamGemini(messages, userId, resolvedConversationId)
+        : this.configService.get('OPENAI_API_KEY')
+          ? this.streamOpenAI(messages, userId, resolvedConversationId)
+          : this.streamOllama(messages, userId, resolvedConversationId);
 
       return { stream, conversationId: resolvedConversationId };
     } catch (error) {
       this.logger.error('Error streaming response:', error);
       throw new InternalServerErrorException('Failed to get AI response');
+    }
+  }
+
+  /**
+   * Stream from Gemini.
+   */
+  private async *streamGemini(
+    messages: any[],
+    userId: string,
+    conversationId: string,
+  ): AsyncGenerator<string> {
+    if (!this.geminiClient) {
+      throw new InternalServerErrorException('Gemini is not configured');
+    }
+
+    try {
+      const systemInstruction = messages.find((message) => message.role === 'system')?.content;
+      const contents = messages
+        .filter((message) => message.role !== 'system')
+        .map((message) => ({
+          role: message.role === 'assistant' ? 'model' as const : 'user' as const,
+          parts: [{ text: message.content }],
+        }));
+      const responseStream = await this.geminiClient.models.generateContentStream({
+        model: GEMINI_MODEL,
+        contents,
+        config: {
+          systemInstruction,
+          temperature: 0.7,
+          maxOutputTokens: 2000,
+        },
+      });
+
+      let fullResponse = '';
+      for await (const chunk of responseStream) {
+        const text = chunk.text;
+        if (text) {
+          fullResponse += text;
+          yield text;
+        }
+      }
+
+      await this.saveConversation(userId, conversationId, messages, fullResponse, GEMINI_MODEL);
+    } catch (error) {
+      this.logger.error('Gemini streaming error:', error);
+      throw error;
     }
   }
 
