@@ -7,7 +7,8 @@ RUN apk add --no-cache openssl
 FROM base AS deps
 COPY package.json package-lock.json* ./
 COPY apps/api/package.json apps/api/package.json
-COPY packages/database/package.json packages/database/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY apps/mobile/package.json apps/mobile/package.json
 RUN npm ci
 
 # ---- build ----
