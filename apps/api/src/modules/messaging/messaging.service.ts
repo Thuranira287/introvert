@@ -157,7 +157,8 @@ export class MessagingService {
     });
     const hasMore = messages.length > safeTake;
     const items = messages.slice(0, safeTake);
-    return { items: items.reverse(), nextCursor: hasMore ? items[items.length - 1].id : null };
+    const nextCursor = hasMore ? items[items.length - 1].id : null;
+    return { items: items.reverse(), nextCursor };
   }
 
   async markConversationRead(userId: string, otherUserId: string) {

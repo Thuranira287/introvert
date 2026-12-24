@@ -16,7 +16,9 @@ const appLinks = [
   { label: 'Blogs', href: '/blogs' },
   { label: 'Communities', href: '/communities' },
   { label: 'Events', href: '/events' },
+  { label: 'Friends', href: '/friends' },
   { label: 'Messages', href: '/messages' },
+  { label: 'Notifications', href: '/notifications' },
   { label: 'AI Assistant', href: '/ai-chat' },
 ];
 
@@ -61,7 +63,7 @@ export const Header: React.FC = () => {
           </Link>
 
           {user && (
-            <nav className="hidden md:flex items-center gap-6">
+            <nav className="hidden xl:flex items-center gap-4">
               {appLinks.map(({ label, href }) => (
                 <Link key={href} href={href} className="text-gray-600 hover:text-gray-900 font-medium">
                   {label}
@@ -90,7 +92,7 @@ export const Header: React.FC = () => {
                   aria-label={isNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
                   aria-expanded={isNavOpen}
                   onClick={() => setIsNavOpen((open) => !open)}
-                  className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 md:hidden"
+                  className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 xl:hidden"
                 >
                   {isNavOpen ? <X size={20} /> : <Menu size={20} />}
                 </button>
@@ -168,7 +170,7 @@ export const Header: React.FC = () => {
           </div>
         </div>
         {user && isNavOpen && (
-          <nav aria-label="Mobile navigation" className="grid gap-1 border-t border-gray-100 py-3 md:hidden">
+          <nav aria-label="Mobile navigation" className="grid gap-1 border-t border-gray-100 py-3 xl:hidden">
             {appLinks.map(({ label, href }) => (
               <Link
                 key={href}

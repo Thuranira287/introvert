@@ -46,14 +46,37 @@ export class UsersService {
     if (!user) throw new NotFoundException('User not found');
 
     let isFollowing = false;
+    let friendship: { id: string; requesterId: string; status: string } | null = null;
     if (viewerId && viewerId !== user.id) {
-      const follow = await this.prisma.follow.findUnique({
-        where: { followerId_followingId: { followerId: viewerId, followingId: user.id } },
-      });
+      const [follow, relation] = await Promise.all([
+        this.prisma.follow.findUnique({
+          where: { followerId_followingId: { followerId: viewerId, followingId: user.id } },
+        }),
+        this.prisma.friendship.findFirst({
+          where: {
+            OR: [
+              { requesterId: viewerId, addresseeId: user.id },
+              { requesterId: user.id, addresseeId: viewerId },
+            ],
+          },
+          select: { id: true, requesterId: true, status: true },
+        }),
+      ]);
       isFollowing = Boolean(follow);
+      friendship = relation;
     }
 
-    return { ...this.sanitizeUser(user, viewerId === user.id), isFollowing };
+    const friendshipStatus = friendship?.status === 'ACCEPTED'
+      ? 'FRIENDS'
+      : friendship?.status === 'PENDING'
+        ? friendship.requesterId === viewerId ? 'REQUEST_SENT' : 'REQUEST_RECEIVED'
+        : 'NONE';
+    return {
+      ...this.sanitizeUser(user, viewerId === user.id),
+      isFollowing,
+      friendshipStatus,
+      friendshipId: friendship?.id ?? null,
+    };
   }
 
   async findMany(query: { skip?: number; take?: number; search?: string; sortBy?: 'recent' | 'popular' }) {

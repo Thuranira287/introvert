@@ -72,6 +72,19 @@ describe('MessagingService', () => {
     await expect(service.getUnreadCount('user1')).resolves.toBe(3);
   });
 
+  it('uses the oldest returned message as the next-page cursor', async () => {
+    prisma.message.findMany.mockResolvedValue([
+      { id: 'newest' },
+      { id: 'middle' },
+      { id: 'oldest' },
+    ]);
+
+    await expect(service.getConversationMessages('user1', 'user2', 2)).resolves.toEqual({
+      items: [{ id: 'middle' }, { id: 'newest' }],
+      nextCursor: 'middle',
+    });
+  });
+
   it('marks only the recipient conversation messages as read', async () => {
     await service.markConversationRead('user1', 'user2');
     expect(prisma.message.updateMany).toHaveBeenCalledWith({

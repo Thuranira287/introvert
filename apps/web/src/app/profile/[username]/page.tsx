@@ -24,6 +24,8 @@ interface ProfileData {
   username: string;
   displayName: string;
   isFollowing: boolean;
+  friendshipStatus?: 'NONE' | 'REQUEST_SENT' | 'REQUEST_RECEIVED' | 'FRIENDS';
+  friendshipId?: string | null;
   isVerified?: boolean;
   verificationType?: 'ADMIN_GRANTED' | 'PREMIUM' | null;
   profile?: {
@@ -62,7 +64,7 @@ export default function ProfilePage() {
   const [blogs, setBlogs] = useState<UserBlog[]>([]);
   const [activeTab, setActiveTab] = useState<Tab>('blogs');
   const [isLoading, setIsLoading] = useState(true);
-  const [friendRequestSent, setFriendRequestSent] = useState(false);
+  const [isFriendActionLoading, setIsFriendActionLoading] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
@@ -128,11 +130,24 @@ export default function ProfilePage() {
 
   const sendFriendRequest = async () => {
     if (!profile) return;
+    setIsFriendActionLoading(true);
+    setProfileError('');
     try {
-      await api.post(`/friendships/${profile.id}/request`);
-      setFriendRequestSent(true);
+      if (profile.friendshipStatus === 'REQUEST_RECEIVED' && profile.friendshipId) {
+        await api.post(`/friendships/${profile.friendshipId}/respond`, { accept: true });
+      } else if (profile.friendshipStatus === 'REQUEST_SENT' && profile.friendshipId) {
+        await api.delete(`/friendships/requests/${profile.friendshipId}`);
+      } else if (profile.friendshipStatus === 'FRIENDS') {
+        await api.delete(`/friendships/${profile.id}`);
+      } else {
+        await api.post(`/friendships/${profile.id}/request`);
+      }
+      await fetchProfile();
     } catch (err) {
-      logger.error('Friend request failed', err);
+      logger.error('Friend action failed', err);
+      setProfileError(getErrorMessage(err, 'Could not update this friendship. Please try again.'));
+    } finally {
+      setIsFriendActionLoading(false);
     }
   };
 
@@ -313,8 +328,19 @@ export default function ProfilePage() {
                       <Button variant="outline" asChild>
                         <Link href={`/messages?to=${profile.id}`}>Message</Link>
                       </Button>
-                      <Button variant="ghost" onClick={sendFriendRequest} disabled={friendRequestSent}>
-                        {friendRequestSent ? 'Request Sent' : 'Add Friend'}
+                      <Button
+                        variant={profile.friendshipStatus === 'FRIENDS' ? 'secondary' : 'ghost'}
+                        onClick={() => void sendFriendRequest()}
+                        disabled={isFriendActionLoading}
+                        isLoading={isFriendActionLoading}
+                      >
+                        {profile.friendshipStatus === 'FRIENDS'
+                          ? 'Friends · Remove'
+                          : profile.friendshipStatus === 'REQUEST_SENT'
+                            ? 'Request Sent · Cancel'
+                            : profile.friendshipStatus === 'REQUEST_RECEIVED'
+                              ? 'Accept Friend Request'
+                              : 'Add Friend'}
                       </Button>
                     </>
                   )}

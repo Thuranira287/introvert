@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { IsBoolean } from 'class-validator';
 import { JwtAuthGuard } from '../../common/guards/auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -41,6 +41,21 @@ export class FriendshipsController {
   @Get()
   getFriends(@CurrentUser('id') userId: string) {
     return this.friendshipsService.getFriends(userId);
+  }
+
+  @Get('people')
+  discoverPeople(
+    @CurrentUser('id') userId: string,
+    @Query('q') search?: string,
+    @Query('skip') skip?: string,
+    @Query('take') take?: string,
+  ) {
+    return this.friendshipsService.discoverPeople(
+      userId,
+      search ?? '',
+      skip ? Number(skip) : 0,
+      take ? Number(take) : 20,
+    );
   }
 
   @Get('requests/pending')

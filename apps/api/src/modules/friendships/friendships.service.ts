@@ -16,6 +16,77 @@ export class FriendshipsService {
     private readonly notificationsService: NotificationsService,
   ) {}
 
+  async discoverPeople(userId: string, search = '', skip = 0, take = 20) {
+    const safeSkip = Math.max(0, skip);
+    const safeTake = Math.min(Math.max(1, take), 50);
+    const users = await this.prisma.user.findMany({
+      where: {
+        id: { not: userId },
+        isActive: true,
+        ...(search.trim()
+          ? {
+              OR: [
+                { username: { contains: search.trim(), mode: 'insensitive' } },
+                { displayName: { contains: search.trim(), mode: 'insensitive' } },
+              ],
+            }
+          : {}),
+        AND: [
+          {
+            NOT: {
+              blockedBy: { some: { blockerId: userId } },
+            },
+          },
+          {
+            NOT: {
+              blocking: { some: { blockedId: userId } },
+            },
+          },
+        ],
+      },
+      select: {
+        id: true,
+        username: true,
+        displayName: true,
+        isVerified: true,
+        profile: { select: { avatarUrl: true, bio: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      skip: safeSkip,
+      take: safeTake + 1,
+    });
+    const hasMore = users.length > safeTake;
+    const page = users.slice(0, safeTake);
+    const relationships = await this.prisma.friendship.findMany({
+      where: {
+        OR: [
+          { requesterId: userId, addresseeId: { in: page.map((user) => user.id) } },
+          { addresseeId: userId, requesterId: { in: page.map((user) => user.id) } },
+        ],
+      },
+      select: { id: true, requesterId: true, addresseeId: true, status: true },
+    });
+    const byUserId = new Map(
+      relationships.map((friendship) => {
+        const otherUserId = friendship.requesterId === userId ? friendship.addresseeId : friendship.requesterId;
+        const relationship =
+          friendship.status === 'ACCEPTED'
+            ? 'FRIENDS'
+            : friendship.status === 'PENDING'
+              ? friendship.requesterId === userId ? 'REQUEST_SENT' : 'REQUEST_RECEIVED'
+              : 'NONE';
+        return [otherUserId, { relationship, friendshipId: friendship.id }] as const;
+      }),
+    );
+    return {
+      items: page.map((user) => ({
+        ...user,
+        ...(byUserId.get(user.id) ?? { relationship: 'NONE', friendshipId: null }),
+      })),
+      nextSkip: hasMore ? safeSkip + safeTake : null,
+    };
+  }
+
   async sendRequest(requesterId: string, addresseeId: string) {
     if (requesterId === addresseeId) {
       throw new BadRequestException('Cannot send a friend request to yourself');

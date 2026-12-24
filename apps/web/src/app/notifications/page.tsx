@@ -38,6 +38,7 @@ export default function NotificationsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState('');
+  const [handledFriendRequests, setHandledFriendRequests] = useState<Set<string>>(new Set());
 
   const fetchNotifications = useCallback(async (cursor?: string) => {
     if (cursor) setIsLoadingMore(true);
@@ -76,20 +77,35 @@ export default function NotificationsPage() {
   }, [socket]);
 
   const markRead = async (id: string) => {
-    await api.post(`/notifications/${id}/read`);
-    setNotifications((current) => current.map((item) => item.id === id ? { ...item, isRead: true } : item));
+    try {
+      await api.post(`/notifications/${id}/read`);
+      setNotifications((current) => current.map((item) => item.id === id ? { ...item, isRead: true } : item));
+    } catch (err) {
+      setError(getErrorMessage(err, 'This notification couldn’t be marked as read.'));
+    }
   };
 
   const markAllRead = async () => {
-    await api.post('/notifications/read-all');
-    setNotifications((current) => current.map((item) => ({ ...item, isRead: true })));
+    setError('');
+    try {
+      await api.post('/notifications/read-all');
+      setNotifications((current) => current.map((item) => ({ ...item, isRead: true })));
+    } catch (err) {
+      setError(getErrorMessage(err, 'Notifications couldn’t be marked as read.'));
+    }
   };
 
   const respondToFriendRequest = async (notification: NotificationItem, accept: boolean) => {
     const friendshipId = notification.data?.friendshipId;
     if (typeof friendshipId !== 'string') return;
-    await api.post(`/friendships/${friendshipId}/respond`, { accept });
-    await markRead(notification.id);
+    setError('');
+    try {
+      await api.post(`/friendships/${friendshipId}/respond`, { accept });
+      await markRead(notification.id);
+      setHandledFriendRequests((current) => new Set(current).add(notification.id));
+    } catch (err) {
+      setError(getErrorMessage(err, 'That friend request couldn’t be updated.'));
+    }
   };
 
   if (authLoading || !user) {
@@ -158,7 +174,7 @@ export default function NotificationsPage() {
                           {new Date(notification.createdAt).toLocaleString()}
                         </p>
                       </Link>
-                      {notification.type === 'FRIEND_REQUEST' && (
+                      {notification.type === 'FRIEND_REQUEST' && !handledFriendRequests.has(notification.id) && (
                         <div className="mt-3 flex gap-2">
                           <Button size="sm" onClick={() => void respondToFriendRequest(notification, true)}>Accept</Button>
                           <Button size="sm" variant="outline" onClick={() => void respondToFriendRequest(notification, false)}>Decline</Button>

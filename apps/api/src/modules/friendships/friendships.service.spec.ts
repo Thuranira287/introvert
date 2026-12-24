@@ -5,7 +5,7 @@ import { FriendshipsService } from './friendships.service';
 
 describe('FriendshipsService', () => {
   const prisma = {
-    user: { findUnique: jest.fn() },
+    user: { findUnique: jest.fn(), findMany: jest.fn() },
     block: { findFirst: jest.fn() },
     friendship: {
       findFirst: jest.fn(),
@@ -40,6 +40,38 @@ describe('FriendshipsService', () => {
         type: 'FRIEND_REQUEST',
       }),
     );
+  });
+
+  it('lists safe people with their relationship status and paginates results', async () => {
+    prisma.user.findMany.mockResolvedValue([
+      { id: 'user2', username: 'friend', displayName: 'Friend' },
+      { id: 'user3', username: 'person', displayName: 'Person' },
+      { id: 'user4', username: 'next', displayName: 'Next' },
+    ]);
+    prisma.friendship.findMany.mockResolvedValue([
+      { id: 'request1', requesterId: 'user1', addresseeId: 'user2', status: 'PENDING' },
+      { id: 'friendship1', requesterId: 'user3', addresseeId: 'user1', status: 'ACCEPTED' },
+    ]);
+
+    await expect(service.discoverPeople('user1', '', 0, 2)).resolves.toEqual({
+      items: [
+        {
+          id: 'user2',
+          username: 'friend',
+          displayName: 'Friend',
+          relationship: 'REQUEST_SENT',
+          friendshipId: 'request1',
+        },
+        {
+          id: 'user3',
+          username: 'person',
+          displayName: 'Person',
+          relationship: 'FRIENDS',
+          friendshipId: 'friendship1',
+        },
+      ],
+      nextSkip: 2,
+    });
   });
 
   it('prevents sending a request to oneself or through a block', async () => {
