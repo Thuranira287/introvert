@@ -311,7 +311,7 @@ export default function ProfilePage() {
                         {profile.isFollowing ? 'Following' : 'Follow'}
                       </Button>
                       <Button variant="outline" asChild>
-                        <Link href="/messages">Message</Link>
+                        <Link href={`/messages?to=${profile.id}`}>Message</Link>
                       </Button>
                       <Button variant="ghost" onClick={sendFriendRequest} disabled={friendRequestSent}>
                         {friendRequestSent ? 'Request Sent' : 'Add Friend'}

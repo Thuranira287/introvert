@@ -12,7 +12,6 @@ import { Server, Socket } from 'socket.io';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { MessagingService } from './messaging.service';
-import { NotificationsService } from '../notifications/notifications.service';
 
 interface AuthenticatedSocket extends Socket {
   data: { user?: { sub: string; username: string; displayName: string } };
@@ -43,7 +42,6 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
 
   constructor(
     private readonly messagingService: MessagingService,
-    private readonly notificationsService: NotificationsService,
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
   ) {}
@@ -73,6 +71,8 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
 
       client.join(`user:${userId}`);
       this.server.emit('userOnline', { userId });
+      const unreadCount = await this.messagingService.getUnreadCount(userId);
+      client.emit('unreadCount', { count: unreadCount });
 
       this.logger.log(`User ${userId} connected (${client.id})`);
     } catch (err) {
@@ -108,17 +108,8 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
     // Deliver to both parties (works across multiple tabs/devices per user)
     this.server.to(`user:${body.receiverId}`).emit('newMessage', message);
     this.server.to(`user:${senderId}`).emit('newMessage', message);
-
-    // Notify the recipient if they're not actively connected
-    if (!this.onlineUsers.has(body.receiverId)) {
-      await this.notificationsService.create({
-        userId: body.receiverId,
-        type: 'MESSAGE',
-        title: `New message from ${client.data.user!.displayName}`,
-        body: body.content.slice(0, 100),
-        data: { senderId },
-      });
-    }
+    const unreadCount = await this.messagingService.getUnreadCount(body.receiverId);
+    this.server.to(`user:${body.receiverId}`).emit('unreadCount', { count: unreadCount });
 
     return { status: 'ok', messageId: message.id };
   }
@@ -126,10 +117,11 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
   @SubscribeMessage('typing')
   handleTyping(
     @ConnectedSocket() client: AuthenticatedSocket,
-    @MessageBody() body: { receiverId: string },
+    @MessageBody() body: { receiverId: string; isTyping?: boolean },
   ) {
     this.server.to(`user:${body.receiverId}`).emit('userTyping', {
       userId: client.data.user!.sub,
+      isTyping: body.isTyping !== false,
     });
   }
 
@@ -142,6 +134,8 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
     await this.messagingService.markConversationRead(userId, body.conversationUserId);
 
     this.server.to(`user:${body.conversationUserId}`).emit('messagesRead', { readBy: userId });
+    const unreadCount = await this.messagingService.getUnreadCount(userId);
+    client.emit('unreadCount', { count: unreadCount });
 
     return { status: 'ok' };
   }

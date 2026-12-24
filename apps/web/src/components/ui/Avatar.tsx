@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 export interface AvatarProps {
   src?: string;
@@ -22,15 +22,24 @@ export const Avatar: React.FC<AvatarProps> = ({
   initials,
   onClick,
 }) => {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => setImageFailed(false), [src]);
+
   return (
     <div
       className={`${sizeMap[size]} rounded-full bg-indigo-600 text-white flex items-center justify-center font-semibold flex-shrink-0 ${onClick ? 'cursor-pointer hover:opacity-80' : ''}`}
       onClick={onClick}
     >
-      {src ? (
+      {src && !imageFailed ? (
         // Avatars are user-supplied URLs on arbitrary hosts, which next/image cannot allow-list.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt={alt} className="w-full h-full rounded-full object-cover" />
+        <img
+          src={src}
+          alt={alt}
+          className="w-full h-full rounded-full object-cover"
+          onError={() => setImageFailed(true)}
+        />
       ) : (
         initials || '?'
       )}

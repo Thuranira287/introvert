@@ -8,6 +8,8 @@ export interface CreateNotificationInput {
     | 'LIKE'
     | 'COMMENT'
     | 'FOLLOW'
+    | 'FRIEND_REQUEST'
+    | 'FRIEND_REQUEST_ACCEPTED'
     | 'MESSAGE'
     | 'ANONYMOUS_MESSAGE'
     | 'COMMUNITY_INVITE'
@@ -19,6 +21,7 @@ export interface CreateNotificationInput {
   title: string;
   body?: string;
   data?: Record<string, unknown>;
+  actorId?: string;
 }
 
 @Injectable()
@@ -40,6 +43,19 @@ export class NotificationsService {
   }
 
   async create(input: CreateNotificationInput) {
+    if (input.type === 'MESSAGE' && input.actorId) {
+      const recent = await this.prisma.notification.findFirst({
+        where: {
+          userId: input.userId,
+          type: 'MESSAGE',
+          isRead: false,
+          createdAt: { gte: new Date(Date.now() - 30_000) },
+          actorId: input.actorId,
+        },
+      });
+      if (recent) return recent;
+    }
+
     const notification = await this.prisma.notification.create({
       data: {
         userId: input.userId,
@@ -47,11 +63,25 @@ export class NotificationsService {
         title: input.title,
         body: input.body,
         data: input.data as any,
+        actorId: input.actorId,
+      },
+      include: {
+        actor: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            isVerified: true,
+            profile: { select: { avatarUrl: true } },
+          },
+        },
       },
     });
 
     // Real-time push to any connected socket
     this.emitter?.(input.userId, 'notification', notification);
+    const unreadCount = await this.getUnreadCount(input.userId);
+    this.emitter?.(input.userId, 'unreadCount', { count: unreadCount });
 
     // Mobile push notification (FCM) for offline users
     await this.pushService.sendToUser(input.userId, {
@@ -63,12 +93,31 @@ export class NotificationsService {
     return notification;
   }
 
-  async getForUser(userId: string, unreadOnly = false) {
-    return this.prisma.notification.findMany({
+  async getForUser(userId: string, unreadOnly = false, cursor?: string, take = 20) {
+    const safeTake = Math.min(Math.max(take, 1), 50);
+    const notifications = await this.prisma.notification.findMany({
       where: { userId, ...(unreadOnly ? { isRead: false } : {}) },
       orderBy: { createdAt: 'desc' },
-      take: 50,
+      take: safeTake + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      include: {
+        actor: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            isVerified: true,
+            profile: { select: { avatarUrl: true } },
+          },
+        },
+      },
     });
+    const hasMore = notifications.length > safeTake;
+    const items = notifications.slice(0, safeTake);
+    return {
+      items,
+      nextCursor: hasMore ? items[items.length - 1].id : null,
+    };
   }
 
   async getUnreadCount(userId: string) {
@@ -76,16 +125,23 @@ export class NotificationsService {
   }
 
   async markRead(userId: string, notificationId: string) {
-    return this.prisma.notification.updateMany({
+    const result = await this.prisma.notification.updateMany({
       where: { id: notificationId, userId },
       data: { isRead: true },
     });
+    if (result.count > 0) {
+      const unreadCount = await this.getUnreadCount(userId);
+      this.emitter?.(userId, 'unreadCount', { count: unreadCount });
+    }
+    return result;
   }
 
   async markAllRead(userId: string) {
-    return this.prisma.notification.updateMany({
+    const result = await this.prisma.notification.updateMany({
       where: { userId, isRead: false },
       data: { isRead: true },
     });
+    this.emitter?.(userId, 'unreadCount', { count: 0 });
+    return result;
   }
 }

@@ -10,7 +10,7 @@ import api from '@/lib/api';
 import { logger } from '@/lib/logger';
 
 interface Conversation {
-  user: { id: string; username: string; displayName: string };
+  user: { id: string; username: string; displayName: string; profile?: { avatarUrl?: string | null } | null };
   lastMessage: string;
   lastMessageAt: string;
   unreadCount: number;
@@ -22,6 +22,10 @@ interface Message {
   receiverId: string;
   content: string;
   createdAt: string;
+  isDelivered?: boolean;
+  isRead?: boolean;
+  readAt?: string | null;
+  sender?: { profile?: { avatarUrl?: string | null } | null };
 }
 
 function initialsOf(name: string) {
@@ -46,6 +50,9 @@ function MessagesPageInner() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isLoadingConversations, setIsLoadingConversations] = useState(true);
+  const [typingUserId, setTypingUserId] = useState<string | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const fetchConversations = useCallback(async () => {
@@ -70,9 +77,13 @@ function MessagesPageInner() {
 
   useEffect(() => {
     if (!selectedUserId) return;
+    setNextCursor(null);
     api
       .get(`/messages/conversations/${selectedUserId}`)
-      .then((res) => setMessages([...res.data.data].reverse()))
+      .then((res) => {
+        setMessages(res.data.data.items);
+        setNextCursor(res.data.data.nextCursor);
+      })
       .catch((err) => logger.error('Failed to load messages', err));
   }, [selectedUserId]);
 
@@ -90,10 +101,31 @@ function MessagesPageInner() {
     };
 
     socket.on('newMessage', handleNewMessage);
+    const handleTyping = (payload: { userId: string; isTyping?: boolean }) => {
+      if (payload.userId === selectedUserId) setTypingUserId(payload.isTyping === false ? null : payload.userId);
+    };
+    const handleMessagesRead = (payload: { readBy: string }) => {
+      if (payload.readBy === selectedUserId) {
+        setMessages((current) => current.map((message) => ({
+          ...message,
+          isRead: message.senderId === user?.id ? true : message.isRead,
+        })));
+      }
+    };
+    socket.on('userTyping', handleTyping);
+    socket.on('messagesRead', handleMessagesRead);
     return () => {
       socket.off('newMessage', handleNewMessage);
+      socket.off('userTyping', handleTyping);
+      socket.off('messagesRead', handleMessagesRead);
     };
-  }, [socket, selectedUserId, fetchConversations]);
+  }, [socket, selectedUserId, fetchConversations, user?.id]);
+
+  useEffect(() => {
+    if (!typingUserId) return;
+    const timeout = window.setTimeout(() => setTypingUserId(null), 3000);
+    return () => window.clearTimeout(timeout);
+  }, [typingUserId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -110,7 +142,29 @@ function MessagesPageInner() {
     if (!input.trim() || !selectedUserId || !socket) return;
 
     socket.emit('sendMessage', { receiverId: selectedUserId, content: input });
+    socket.emit('typing', { receiverId: selectedUserId, isTyping: false });
     setInput('');
+  };
+
+  const handleInputChange = (value: string) => {
+    setInput(value);
+    if (selectedUserId && socket) {
+      socket.emit('typing', { receiverId: selectedUserId, isTyping: value.trim().length > 0 });
+    }
+  };
+
+  const loadOlderMessages = async () => {
+    if (!selectedUserId || !nextCursor || isLoadingOlder) return;
+    setIsLoadingOlder(true);
+    try {
+      const response = await api.get(`/messages/conversations/${selectedUserId}`, {
+        params: { cursor: nextCursor, take: 50 },
+      });
+      setMessages((current) => [...response.data.data.items, ...current]);
+      setNextCursor(response.data.data.nextCursor);
+    } finally {
+      setIsLoadingOlder(false);
+    }
   };
 
   const selectedConversation = conversations.find((c) => c.user.id === selectedUserId);
@@ -151,7 +205,12 @@ function MessagesPageInner() {
                         selectedUserId === conv.user.id ? 'bg-indigo-50' : ''
                       }`}
                     >
-                      <Avatar size="md" initials={initialsOf(conv.user.displayName)} />
+                      <Avatar
+                        size="md"
+                        src={conv.user.profile?.avatarUrl || undefined}
+                        alt={`${conv.user.displayName}'s profile picture`}
+                        initials={initialsOf(conv.user.displayName)}
+                      />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between">
                           <p className="font-medium text-gray-900 text-sm truncate">{conv.user.displayName}</p>
@@ -174,6 +233,8 @@ function MessagesPageInner() {
                     <div className="flex items-center gap-3 p-4 border-b border-gray-200">
                       <Avatar
                         size="md"
+                        src={selectedConversation?.user.profile?.avatarUrl || undefined}
+                        alt={`${selectedConversation?.user.displayName ?? 'Chat'}'s profile picture`}
                         initials={initialsOf(selectedConversation?.user.displayName ?? 'Chat')}
                       />
                       <p className="font-bold text-gray-900">
@@ -182,10 +243,26 @@ function MessagesPageInner() {
                     </div>
 
                     <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
+                      {nextCursor && (
+                        <div className="flex justify-center">
+                          <Button variant="outline" size="sm" isLoading={isLoadingOlder} onClick={loadOlderMessages}>
+                            Load previous messages
+                          </Button>
+                        </div>
+                      )}
                       {messages.map((msg) => {
                         const isOwn = msg.senderId === user.id;
                         return (
-                          <div key={msg.id} className={`flex ${isOwn ? 'justify-end' : 'justify-start'}`}>
+                          <div key={msg.id} className={`flex items-end gap-2 ${isOwn ? 'justify-end' : 'justify-start'}`}>
+                            {!isOwn && (
+                              <Avatar
+                                size="sm"
+                                src={msg.sender?.profile?.avatarUrl || undefined}
+                                alt="Sender profile picture"
+                                initials={initialsOf(selectedConversation?.user.displayName ?? 'Chat')}
+                                onClick={() => selectedConversation && window.location.assign(`/profile/${selectedConversation.user.username}`)}
+                              />
+                            )}
                             <div
                               className={`max-w-xs px-4 py-2 rounded-lg ${
                                 isOwn
@@ -196,11 +273,17 @@ function MessagesPageInner() {
                               <p className="text-sm">{msg.content}</p>
                               <p className="text-xs mt-1 opacity-70">
                                 {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                {isOwn && (msg.isRead ? ' · Read' : msg.isDelivered ? ' · Delivered' : '')}
                               </p>
                             </div>
                           </div>
                         );
                       })}
+                      {typingUserId && (
+                        <p className="text-xs text-gray-500" aria-live="polite">
+                          {selectedConversation?.user.displayName ?? 'User'} is typing...
+                        </p>
+                      )}
                       <div ref={messagesEndRef} />
                     </div>
 
@@ -208,7 +291,7 @@ function MessagesPageInner() {
                       <Input
                         placeholder="Type a message..."
                         value={input}
-                        onChange={(e) => setInput(e.target.value)}
+                        onChange={(e) => handleInputChange(e.target.value)}
                         fullWidth
                       />
                       <Button type="submit" disabled={!input.trim() || !socket}>

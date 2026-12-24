@@ -24,6 +24,16 @@ export class FriendshipsService {
     const addressee = await this.prisma.user.findUnique({ where: { id: addresseeId } });
     if (!addressee) throw new NotFoundException('User not found');
 
+    const isBlocked = await this.prisma.block.findFirst({
+      where: {
+        OR: [
+          { blockerId: requesterId, blockedId: addresseeId },
+          { blockerId: addresseeId, blockedId: requesterId },
+        ],
+      },
+    });
+    if (isBlocked) throw new ForbiddenException('Unable to send a friend request to this user');
+
     // A request may already exist in either direction — check both before creating.
     const existing = await this.prisma.friendship.findFirst({
       where: {
@@ -58,7 +68,8 @@ export class FriendshipsService {
 
     await this.notificationsService.create({
       userId: addresseeId,
-      type: 'FOLLOW', // reuses the closest existing notification type; a dedicated FRIEND_REQUEST type can be added if this grows
+      actorId: requesterId,
+      type: 'FRIEND_REQUEST',
       title: 'New friend request',
       data: { requesterId, friendshipId: request.id },
     });
@@ -84,9 +95,10 @@ export class FriendshipsService {
     if (accept) {
       await this.notificationsService.create({
         userId: friendship.requesterId,
-        type: 'FOLLOW',
+        actorId: userId,
+        type: 'FRIEND_REQUEST_ACCEPTED',
         title: 'Your friend request was accepted',
-        data: { friendshipId },
+        data: { friendshipId, acceptedById: userId },
       });
     }
 
@@ -103,6 +115,19 @@ export class FriendshipsService {
         ],
       },
     });
+  }
+
+  async cancelRequest(userId: string, friendshipId: string) {
+    const friendship = await this.prisma.friendship.findUnique({ where: { id: friendshipId } });
+    if (!friendship) throw new NotFoundException('Friend request not found');
+    if (friendship.requesterId !== userId) {
+      throw new ForbiddenException('Only the requester can cancel this friend request');
+    }
+    if (friendship.status !== 'PENDING') {
+      throw new BadRequestException('This friend request cannot be cancelled');
+    }
+    await this.prisma.friendship.delete({ where: { id: friendshipId } });
+    return { cancelled: true };
   }
 
   async getFriends(userId: string) {

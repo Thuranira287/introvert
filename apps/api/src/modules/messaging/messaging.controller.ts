@@ -19,8 +19,14 @@ export class MessagingController {
     @CurrentUser('id') userId: string,
     @Param('userId') otherUserId: string,
     @Query('cursor') cursor?: string,
+    @Query('take') take?: string,
   ) {
-    return this.messagingService.getConversationMessages(userId, otherUserId, 50, cursor);
+    return this.messagingService.getConversationMessages(
+      userId,
+      otherUserId,
+      take ? Number(take) : 50,
+      cursor,
+    );
   }
 
   @Post()

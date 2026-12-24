@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Menu, X } from 'lucide-react';
+import { Bell, Menu, X } from 'lucide-react';
 import { Avatar, Button } from './ui';
 import { useAuth } from '../context/AuthContext';
 import { VerificationBadge } from './VerificationBadge';
+import { useNotificationsSocket } from '@/hooks/useNotificationsSocket';
+import api from '@/lib/api';
 
 const appLinks = [
   { label: 'Home', href: '/dashboard' },
@@ -22,6 +24,24 @@ export const Header: React.FC = () => {
   const { user, logout } = useAuth();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isNavOpen, setIsNavOpen] = useState(false);
+  const [notificationCount, setNotificationCount] = useState(0);
+  const notificationSocket = useNotificationsSocket(Boolean(user));
+
+  useEffect(() => {
+    if (!user) return;
+    api.get('/notifications/unread-count')
+      .then((response) => setNotificationCount(response.data.data.count))
+      .catch(() => setNotificationCount(0));
+  }, [user]);
+
+  useEffect(() => {
+    if (!notificationSocket) return;
+    const handleUnread = (payload: { count: number }) => setNotificationCount(payload.count);
+    notificationSocket.on('unreadCount', handleUnread);
+    return () => {
+      notificationSocket.off('unreadCount', handleUnread);
+    };
+  }, [notificationSocket]);
 
   const initials =
     user?.displayName
@@ -53,6 +73,18 @@ export const Header: React.FC = () => {
           <div className="flex items-center gap-4">
             {user ? (
               <>
+                <Link
+                  href="/notifications"
+                  aria-label={`Notifications${notificationCount ? `, ${notificationCount} unread` : ''}`}
+                  className="relative rounded-lg p-2 text-gray-600 hover:bg-gray-100"
+                >
+                  <Bell size={20} />
+                  {notificationCount > 0 && (
+                    <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-red-600 px-1 text-center text-[10px] leading-5 text-white">
+                      {notificationCount > 99 ? '99+' : notificationCount}
+                    </span>
+                  )}
+                </Link>
                 <button
                   type="button"
                   aria-label={isNavOpen ? 'Close navigation menu' : 'Open navigation menu'}

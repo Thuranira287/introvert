@@ -14,8 +14,18 @@ export class NotificationsController {
   ) {}
 
   @Get()
-  getNotifications(@CurrentUser('id') userId: string, @Query('unreadOnly') unreadOnly?: string) {
-    return this.notificationsService.getForUser(userId, unreadOnly === 'true');
+  getNotifications(
+    @CurrentUser('id') userId: string,
+    @Query('unreadOnly') unreadOnly?: string,
+    @Query('cursor') cursor?: string,
+    @Query('take') take?: string,
+  ) {
+    return this.notificationsService.getForUser(
+      userId,
+      unreadOnly === 'true',
+      cursor,
+      take ? Number(take) : 20,
+    );
   }
 
   @Get('unread-count')

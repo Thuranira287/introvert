@@ -33,6 +33,11 @@ export class FriendshipsController {
     return this.friendshipsService.unfriend(userId, otherUserId);
   }
 
+  @Delete('requests/:friendshipId')
+  cancelRequest(@CurrentUser('id') userId: string, @Param('friendshipId') friendshipId: string) {
+    return this.friendshipsService.cancelRequest(userId, friendshipId);
+  }
+
   @Get()
   getFriends(@CurrentUser('id') userId: string) {
     return this.friendshipsService.getFriends(userId);

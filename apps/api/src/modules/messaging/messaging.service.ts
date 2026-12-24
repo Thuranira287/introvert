@@ -1,9 +1,13 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class MessagingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificationsService: NotificationsService,
+  ) {}
 
   /** Persist a message. Blocked-user checks happen here so both the REST
    * fallback and the WebSocket gateway share the same guarantees. */
@@ -25,17 +29,54 @@ export class MessagingService {
       throw new ForbiddenException('Unable to send message to this user');
     }
 
-    const receiver = await this.prisma.user.findUnique({ where: { id: receiverId } });
+    const receiver = await this.prisma.user.findUnique({
+      where: { id: receiverId },
+      select: { id: true, isActive: true },
+    });
     if (!receiver) {
       throw new NotFoundException('Recipient not found');
     }
+    if (!receiver.isActive) {
+      throw new ForbiddenException('Unable to message this user');
+    }
 
-    return this.prisma.message.create({
-      data: { senderId, receiverId, content },
+    const sender = await this.prisma.user.findUnique({
+      where: { id: senderId },
+      select: { displayName: true },
+    });
+
+    const message = await this.prisma.message.create({
+      data: { senderId, receiverId, content, isDelivered: true, deliveredAt: new Date() },
       include: {
-        sender: { select: { id: true, username: true, displayName: true } },
+        sender: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            profile: { select: { avatarUrl: true } },
+          },
+        },
+        receiver: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            profile: { select: { avatarUrl: true } },
+          },
+        },
       },
     });
+
+    await this.notificationsService.create({
+      userId: receiverId,
+      actorId: senderId,
+      type: 'MESSAGE',
+      title: `New message from ${sender?.displayName ?? 'A user'}`,
+      body: content.slice(0, 100),
+      data: { senderId, messageId: message.id, conversationId: senderId },
+    });
+
+    return message;
   }
 
   /** List of conversations for a user, most recent first, with unread counts. */
@@ -44,8 +85,22 @@ export class MessagingService {
       where: { OR: [{ senderId: userId }, { receiverId: userId }] },
       orderBy: { createdAt: 'desc' },
       include: {
-        sender: { select: { id: true, username: true, displayName: true } },
-        receiver: { select: { id: true, username: true, displayName: true } },
+        sender: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            profile: { select: { avatarUrl: true } },
+          },
+        },
+        receiver: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            profile: { select: { avatarUrl: true } },
+          },
+        },
       },
     });
 
@@ -70,7 +125,8 @@ export class MessagingService {
   }
 
   async getConversationMessages(userId: string, otherUserId: string, take = 50, cursor?: string) {
-    return this.prisma.message.findMany({
+    const safeTake = Math.min(Math.max(take, 1), 100);
+    const messages = await this.prisma.message.findMany({
       where: {
         OR: [
           { senderId: userId, receiverId: otherUserId },
@@ -78,9 +134,30 @@ export class MessagingService {
         ],
       },
       orderBy: { createdAt: 'desc' },
-      take,
+      take: safeTake + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      include: {
+        sender: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            profile: { select: { avatarUrl: true } },
+          },
+        },
+        receiver: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            profile: { select: { avatarUrl: true } },
+          },
+        },
+      },
     });
+    const hasMore = messages.length > safeTake;
+    const items = messages.slice(0, safeTake);
+    return { items: items.reverse(), nextCursor: hasMore ? items[items.length - 1].id : null };
   }
 
   async markConversationRead(userId: string, otherUserId: string) {
