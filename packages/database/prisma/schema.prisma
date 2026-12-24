@@ -125,6 +125,7 @@ model User {
   verificationType VerificationType?
   verifiedAt       DateTime?
   premiumExpiresAt DateTime?
+  stripeSubscriptionId String? @unique
 
   profile             Profile?
   mediaPosts          MediaPost[]
@@ -660,7 +661,9 @@ model PremiumPayment {
   id                    String   @id @default(uuid())
   userId                String
   user                  User     @relation(fields: [userId], references: [id], onDelete: Restrict)
-  stripePaymentIntentId String   @unique
+  stripePaymentIntentId String?  @unique
+  stripeInvoiceId       String?  @unique
+  stripeSubscriptionId  String?
   amountCents           Int
   periodStart           DateTime
   periodEnd             DateTime

@@ -1,5 +1,5 @@
 import { plainToInstance } from 'class-transformer';
-import { IsEnum, IsIn, IsNumber, IsOptional, IsString, validateSync } from 'class-validator';
+import { IsEnum, IsIn, IsNumber, IsOptional, IsString, Matches, validateSync } from 'class-validator';
 
 enum Environment {
   Development = 'development',
@@ -54,6 +54,16 @@ class EnvironmentVariables {
   @IsString()
   @IsOptional()
   STRIPE_SECRET_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  @Matches(/^price_[A-Za-z0-9]+$/)
+  STRIPE_PREMIUM_PRICE_ID?: string;
+
+  @IsString()
+  @IsOptional()
+  @Matches(/^whsec_[A-Za-z0-9]+$/)
+  STRIPE_WEBHOOK_SECRET?: string;
 
   @IsString()
   @IsOptional()
@@ -147,6 +157,14 @@ export function validate(config: Record<string, unknown>) {
     }
     if (hasGoogleClientId && !validatedConfig.GOOGLE_CALLBACK_URL) {
       throw new Error('GOOGLE_CALLBACK_URL must be set when Google sign-in is enabled');
+    }
+    if (validatedConfig.STRIPE_SECRET_KEY) {
+      if (!validatedConfig.STRIPE_PREMIUM_PRICE_ID || !validatedConfig.STRIPE_WEBHOOK_SECRET) {
+        throw new Error('STRIPE_PREMIUM_PRICE_ID and STRIPE_WEBHOOK_SECRET must be set when Stripe is enabled');
+      }
+      if (!validatedConfig.FRONTEND_URL) {
+        throw new Error('FRONTEND_URL must be set when Stripe Checkout is enabled');
+      }
     }
     const emailApiKey =
       validatedConfig.EMAIL_PROVIDER === EmailProvider.Resend

@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import Stripe from 'stripe';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaymentsService } from './payments.service';
 import { addOneMonth } from './date-utils';
@@ -47,6 +48,123 @@ export class MonetizationService {
       throw new BadRequestException('This account is already verified');
     }
     return this.chargeAndActivate(userId, paymentMethodId);
+  }
+
+  async createPremiumCheckoutSession(userId: string) {
+    const user = await this.getUserOrThrow(userId);
+    if (user.isVerified) {
+      throw new BadRequestException('This account is already verified');
+    }
+    if (user.stripeSubscriptionId) {
+      throw new BadRequestException('A Stripe subscription is already associated with this account.');
+    }
+    return this.paymentsService.createPremiumCheckoutSession(userId, PREMIUM_MONTHLY_PRICE_CENTS);
+  }
+
+  async completePremiumCheckoutSession(userId: string, sessionId: string): Promise<PremiumPaymentResult> {
+    const session = await this.paymentsService.retrieveCheckoutSession(sessionId);
+    if (
+      session.status !== 'complete' ||
+      session.payment_status !== 'paid' ||
+      session.mode !== 'subscription' ||
+      session.metadata?.userId !== userId ||
+      session.metadata?.purpose !== 'premium_verification' ||
+      session.client_reference_id !== userId
+    ) {
+      throw new BadRequestException('This Checkout Session is not a completed premium purchase for your account.');
+    }
+
+    const invoiceId = typeof session.invoice === 'string' ? session.invoice : session.invoice?.id;
+    const subscriptionId = typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
+    if (
+      !invoiceId ||
+      !subscriptionId ||
+      session.amount_total !== PREMIUM_MONTHLY_PRICE_CENTS ||
+      session.currency !== 'usd'
+    ) {
+      throw new BadRequestException('The completed Checkout Session is missing subscription payment details.');
+    }
+
+    const subscription = await this.paymentsService.retrieveSubscription(subscriptionId);
+    const invoice =
+      typeof session.invoice === 'string' ? await this.paymentsService.retrieveInvoice(invoiceId) : session.invoice;
+    if (!invoice) throw new BadRequestException('The completed Checkout Session is missing its invoice.');
+    const invoiceSubscriptionDetails = invoice.parent?.subscription_details;
+    const invoiceSubscription = invoiceSubscriptionDetails?.subscription;
+    const invoiceSubscriptionId =
+      typeof invoiceSubscription === 'string' ? invoiceSubscription : invoiceSubscription?.id;
+    if (subscription.metadata.userId !== userId || subscription.metadata.purpose !== 'premium_verification') {
+      throw new BadRequestException('The subscription does not match this account.');
+    }
+    if (
+      invoiceSubscriptionId !== subscriptionId ||
+      invoiceSubscriptionDetails?.metadata?.userId !== userId ||
+      invoiceSubscriptionDetails?.metadata?.purpose !== 'premium_verification'
+    ) {
+      throw new BadRequestException('The invoice does not match this premium subscription.');
+    }
+
+    return this.applySubscriptionInvoice(
+      userId,
+      invoice.id,
+      subscription.id,
+      invoice.amount_paid,
+      invoice.currency,
+      invoice.period_start,
+      invoice.period_end,
+    );
+  }
+
+  async handleStripeWebhook(rawBody: Buffer, signature: string) {
+    const event = this.paymentsService.constructWebhookEvent(rawBody, signature);
+    if (event.type === 'customer.subscription.deleted') {
+      const subscription = event.data.object as Stripe.Subscription;
+      if (subscription.metadata.purpose === 'premium_verification' && subscription.metadata.userId) {
+        await this.prisma.user.updateMany({
+          where: { id: subscription.metadata.userId, stripeSubscriptionId: subscription.id },
+          data: { stripeSubscriptionId: null },
+        });
+      }
+      return { received: true };
+    }
+    if (event.type !== 'invoice.paid') return { received: true };
+
+    const invoice = event.data.object as Stripe.Invoice;
+    const subscriptionDetails = invoice.parent?.subscription_details;
+    if (!subscriptionDetails) return { received: true };
+
+    const subscriptionId =
+      typeof subscriptionDetails.subscription === 'string'
+        ? subscriptionDetails.subscription
+        : subscriptionDetails.subscription.id;
+    const metadata = subscriptionDetails.metadata;
+    if (metadata?.purpose !== 'premium_verification' || !metadata.userId) {
+      return { received: true };
+    }
+    if (invoice.amount_paid !== PREMIUM_MONTHLY_PRICE_CENTS || invoice.currency !== 'usd') {
+      this.logger.warn(`Ignoring Stripe invoice ${invoice.id}: amount or currency does not match the premium plan`);
+      return { received: true };
+    }
+
+    const subscription = await this.paymentsService.retrieveSubscription(subscriptionId);
+    if (
+      subscription.metadata.userId !== metadata.userId ||
+      subscription.metadata.purpose !== 'premium_verification'
+    ) {
+      this.logger.warn(`Ignoring Stripe invoice ${invoice.id}: subscription metadata or billing period did not match`);
+      return { received: true };
+    }
+
+    await this.applySubscriptionInvoice(
+      metadata.userId,
+      invoice.id,
+      subscription.id,
+      invoice.amount_paid,
+      invoice.currency,
+      invoice.period_start,
+      invoice.period_end,
+    );
+    return { received: true };
   }
 
   async renewPremiumVerification(userId: string, paymentMethodId: string): Promise<PremiumPaymentResult> {
@@ -185,6 +303,72 @@ export class MonetizationService {
     }
 
     return { status: 'active', user: await this.activatePremium(userId, charge.paymentIntentId) };
+  }
+
+  private async applySubscriptionInvoice(
+    userId: string,
+    invoiceId: string,
+    subscriptionId: string,
+    amountCents: number,
+    currency: string,
+    periodStartSeconds: number,
+    periodEndSeconds: number,
+  ): Promise<PremiumPaymentResult> {
+    if (amountCents !== PREMIUM_MONTHLY_PRICE_CENTS || currency !== 'usd') {
+      throw new BadRequestException('The subscription payment amount or currency does not match the premium plan.');
+    }
+
+    const periodStart = new Date(periodStartSeconds * 1000);
+    const periodEnd = new Date(periodEndSeconds * 1000);
+    if (!Number.isFinite(periodStart.getTime()) || !Number.isFinite(periodEnd.getTime()) || periodEnd <= periodStart) {
+      throw new BadRequestException('The subscription billing period is invalid.');
+    }
+
+    const existingPayment = await this.prisma.premiumPayment.findUnique({ where: { stripeInvoiceId: invoiceId } });
+    if (existingPayment) {
+      return { status: 'active', user: await this.getPremiumUser(userId) };
+    }
+
+    try {
+      const [, updated] = await this.prisma.$transaction([
+        this.prisma.premiumPayment.create({
+          data: {
+            userId,
+            stripeInvoiceId: invoiceId,
+            stripeSubscriptionId: subscriptionId,
+            amountCents,
+            periodStart,
+            periodEnd,
+          },
+        }),
+        this.prisma.user.update({
+          where: { id: userId },
+          data: {
+            isVerified: true,
+            verificationType: 'PREMIUM',
+            verifiedAt: new Date(),
+            premiumExpiresAt: periodEnd,
+            stripeSubscriptionId: subscriptionId,
+          },
+          select: PREMIUM_USER_SELECT,
+        }),
+      ]);
+      this.logger.log(`Premium subscription activated for user ${userId} through ${periodEnd.toISOString()}`);
+      return { status: 'active', user: updated };
+    } catch (error) {
+      if ((error as { code?: string }).code === 'P2002') {
+        const duplicateInvoice = await this.prisma.premiumPayment.findUnique({ where: { stripeInvoiceId: invoiceId } });
+        if (duplicateInvoice) return { status: 'active', user: await this.getPremiumUser(userId) };
+        throw new ConflictException('A different premium subscription is already active for this account');
+      }
+      throw error;
+    }
+  }
+
+  private async getPremiumUser(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: PREMIUM_USER_SELECT });
+    if (!user) throw new NotFoundException('User not found');
+    return user;
   }
 
   /**

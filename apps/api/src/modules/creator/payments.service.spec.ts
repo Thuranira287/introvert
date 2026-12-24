@@ -5,6 +5,12 @@ import { PaymentsService } from './payments.service';
 
 const mockCreate = jest.fn();
 const mockRetrieve = jest.fn();
+const mockSessionCreate = jest.fn();
+const mockSessionRetrieve = jest.fn();
+const mockSubscriptionRetrieve = jest.fn();
+const mockInvoiceRetrieve = jest.fn();
+const mockPriceRetrieve = jest.fn();
+const mockConstructEvent = jest.fn();
 
 jest.mock('stripe', () => {
   const StripeMock = jest.fn().mockImplementation(() => ({
@@ -12,18 +18,108 @@ jest.mock('stripe', () => {
       create: (...args: unknown[]) => mockCreate(...args),
       retrieve: (...args: unknown[]) => mockRetrieve(...args),
     },
+    checkout: { sessions: { create: (...args: unknown[]) => mockSessionCreate(...args), retrieve: (...args: unknown[]) => mockSessionRetrieve(...args) } },
+    subscriptions: { retrieve: (...args: unknown[]) => mockSubscriptionRetrieve(...args) },
+    invoices: { retrieve: (...args: unknown[]) => mockInvoiceRetrieve(...args) },
+    prices: { retrieve: (...args: unknown[]) => mockPriceRetrieve(...args) },
+    webhooks: { constructEvent: (...args: unknown[]) => mockConstructEvent(...args) },
   }));
   return { __esModule: true, default: StripeMock };
 });
 
-function buildService(secretKey?: string): PaymentsService {
-  const config = { get: (key: string) => (key === 'STRIPE_SECRET_KEY' ? secretKey : undefined) };
+function buildService(secretKey?: string, settings: Record<string, string | undefined> = {}): PaymentsService {
+  const config = { get: (key: string) => (key === 'STRIPE_SECRET_KEY' ? secretKey : settings[key]) };
   return new PaymentsService(config as unknown as ConfigService);
 }
 
 describe('PaymentsService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe('createPremiumCheckoutSession', () => {
+    it('creates an embedded auto-renewing session with configured checkout parameters', async () => {
+      mockPriceRetrieve.mockResolvedValue({
+        active: true,
+        currency: 'usd',
+        unit_amount: 999,
+        recurring: { interval: 'month', interval_count: 1 },
+      });
+      mockSessionCreate.mockResolvedValue({ client_secret: 'cs_test_secret' });
+      const service = buildService('sk_test_123', {
+        STRIPE_PREMIUM_PRICE_ID: 'price_monthly999',
+        FRONTEND_URL: 'https://app.example.com/',
+      });
+
+      await expect(service.createPremiumCheckoutSession('u1', 999)).resolves.toEqual({
+        clientSecret: 'cs_test_secret',
+      });
+
+      expect(mockSessionCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ui_mode: 'form',
+          mode: 'subscription',
+          line_items: [{ price: 'price_monthly999', quantity: 1 }],
+          billing_address_collection: 'auto',
+          phone_number_collection: { enabled: false },
+          automatic_tax: { enabled: false },
+          payment_method_collection: 'always',
+          submit_type: 'auto',
+          integration_identifier: 'custom_embedded_web_0001',
+          return_url: 'https://app.example.com/premium?session_id={CHECKOUT_SESSION_ID}',
+          client_reference_id: 'u1',
+          metadata: { userId: 'u1', purpose: 'premium_verification' },
+          subscription_data: { metadata: { userId: 'u1', purpose: 'premium_verification' } },
+        }),
+      );
+      expect(mockPriceRetrieve).toHaveBeenCalledWith('price_monthly999');
+      expect(Stripe).toHaveBeenLastCalledWith('sk_test_123', { apiVersion: '2026-12-16.endive' });
+    });
+
+    it('refuses to create a session without a real configured Price ID', async () => {
+      const service = buildService('sk_test_123');
+
+      await expect(service.createPremiumCheckoutSession('u1', 999)).rejects.toThrow('valid STRIPE_PREMIUM_PRICE_ID');
+      expect(mockSessionCreate).not.toHaveBeenCalled();
+    });
+
+    it('does not create a session for an inactive or mismatched Price', async () => {
+      mockPriceRetrieve.mockResolvedValue({
+        active: true,
+        currency: 'usd',
+        unit_amount: 1200,
+        recurring: { interval: 'month', interval_count: 1 },
+      });
+      const service = buildService('sk_test_123', { STRIPE_PREMIUM_PRICE_ID: 'price_monthly999' });
+
+      await expect(service.createPremiumCheckoutSession('u1', 999)).rejects.toThrow(
+        'match the monthly premium plan',
+      );
+      expect(mockSessionCreate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('constructWebhookEvent', () => {
+    it('verifies Stripe signatures using the configured endpoint secret', () => {
+      const event = { type: 'invoice.paid' };
+      mockConstructEvent.mockReturnValue(event);
+      const service = buildService('sk_test_123', { STRIPE_WEBHOOK_SECRET: 'whsec_test' });
+      const rawBody = Buffer.from('{"id":"evt_test"}');
+
+      expect(service.constructWebhookEvent(rawBody, 'stripe-signature')).toBe(event);
+      expect(mockConstructEvent).toHaveBeenCalledWith(rawBody, 'stripe-signature', 'whsec_test');
+    });
+
+    it('rejects invalid webhook signatures', () => {
+      mockConstructEvent.mockImplementation(() => {
+        throw new Error('signature mismatch');
+      });
+      const service = buildService('sk_test_123', { STRIPE_WEBHOOK_SECRET: 'whsec_test' });
+
+      expect(() => service.constructWebhookEvent(Buffer.from('{}'), 'bad-signature')).toThrow(
+        'Invalid Stripe webhook signature',
+      );
+    });
   });
 
   describe('when Stripe is not configured', () => {

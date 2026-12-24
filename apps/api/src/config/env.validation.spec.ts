@@ -74,6 +74,24 @@ describe('validate', () => {
       ).toThrow('GOOGLE_CALLBACK_URL must be set');
     });
 
+    it('requires a monthly Price ID and webhook secret when Stripe is enabled', () => {
+      expect(() => validate({ ...valid, STRIPE_SECRET_KEY: 'sk_test_key' })).toThrow(
+        'STRIPE_PREMIUM_PRICE_ID and STRIPE_WEBHOOK_SECRET',
+      );
+    });
+
+    it('rejects placeholder Price IDs and webhook secrets in production', () => {
+      expect(() =>
+        validate({
+          ...valid,
+          STRIPE_SECRET_KEY: 'sk_test_key',
+          STRIPE_PREMIUM_PRICE_ID: 'price_...',
+          STRIPE_WEBHOOK_SECRET: 'whsec_...',
+          FRONTEND_URL: 'https://app.example.com',
+        }),
+      ).toThrow('STRIPE_PREMIUM_PRICE_ID');
+    });
+
     it('fails fast when a required variable is missing', () => {
       const { DATABASE_URL, ...withoutDatabase } = valid;
 

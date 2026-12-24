@@ -2,8 +2,6 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { loadStripe } from '@stripe/stripe-js';
-import { Elements, CardElement, useElements, useStripe } from '@stripe/react-stripe-js';
 import { Card, CardBody, Button, Spinner } from '@/components/ui';
 import { Header } from '@/components/Header';
 import { VerificationBadge } from '@/components/VerificationBadge';
@@ -15,7 +13,6 @@ import { logger } from '@/lib/logger';
 import { BadgeCheck, Sparkles, TrendingUp, DollarSign } from 'lucide-react';
 
 const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
-const stripePromise = publishableKey ? loadStripe(publishableKey) : null;
 
 const PERKS = [
   { icon: BadgeCheck, text: 'A verified badge next to your name everywhere on the platform' },
@@ -24,83 +21,171 @@ const PERKS = [
   { icon: DollarSign, text: 'Eligible to run ads on your profile and earn a share of the value' },
 ];
 
-type PurchaseResponse =
-  | { status: 'active' }
-  | { status: 'requires_action'; clientSecret: string; paymentIntentId: string };
+type CheckoutAppearance = {
+  theme: 'stripe';
+  labels: 'auto';
+  inputs: 'spaced';
+  variables: Record<string, string>;
+};
 
-function CheckoutForm({ priceCents }: { priceCents: number }) {
-  const stripe = useStripe();
-  const elements = useElements();
-  const router = useRouter();
-  const { refreshUser } = useAuth();
-  const [isPurchasing, setIsPurchasing] = useState(false);
+type CheckoutFormConfirmEvent = unknown;
+
+interface CheckoutFormInstance {
+  mount(selector: string): void;
+  on(eventName: 'confirm', listener: (event: CheckoutFormConfirmEvent) => void): void;
+}
+
+interface CheckoutSessionInstance {
+  createForm(options: { layout: 'expanded' }): CheckoutFormInstance;
+  loadActions(): Promise<{
+    type: string;
+    actions?: { confirm(args: { formConfirmEvent: CheckoutFormConfirmEvent }): Promise<unknown> };
+  }>;
+}
+
+interface StripeCheckoutInstance {
+  initCheckoutFormSdk(options: { clientSecret: string; appearance: CheckoutAppearance }): CheckoutSessionInstance;
+}
+
+declare global {
+  interface Window {
+    Stripe?: (key: string) => StripeCheckoutInstance;
+  }
+}
+
+const checkoutAppearance: CheckoutAppearance = {
+  theme: 'stripe',
+  labels: 'auto',
+  inputs: 'spaced',
+  variables: {
+    borderRadius: '4px',
+    colorBackground: '#ffffff',
+    colorDanger: '#df1b41',
+    colorPrimary: '#0570de',
+    colorSuccess: '#00c853',
+    colorText: '#30313d',
+    fontFamily: 'default',
+    fontSizeBase: '16px',
+    spacingUnit: '4px',
+  },
+};
+
+function CheckoutForm({ clientSecret }: { clientSecret: string }) {
   const [error, setError] = useState('');
+  const [isConfirming, setIsConfirming] = useState(false);
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setError('');
-
-    const card = elements?.getElement(CardElement);
-    if (!stripe || !card) return;
-
-    setIsPurchasing(true);
-    try {
-      // Card details go straight from Stripe's iframe to Stripe; only the
-      // resulting PaymentMethod id ever reaches this app's server.
-      const { error: methodError, paymentMethod } = await stripe.createPaymentMethod({ type: 'card', card });
-      if (methodError || !paymentMethod) {
-        setError(methodError?.message ?? 'Your card could not be read. Please check the details and try again.');
+  useEffect(() => {
+    let active = true;
+    const mountForm = async () => {
+      if (!publishableKey || !window.Stripe) {
+        setError('Stripe Checkout could not be loaded. Please refresh and try again.');
         return;
       }
 
-      const purchase = await api.post('/monetization/premium/purchase', { paymentMethodId: paymentMethod.id });
-      let result: PurchaseResponse = purchase.data.data;
+      try {
+        const stripe = window.Stripe(publishableKey);
+        const checkout = stripe.initCheckoutFormSdk({ clientSecret, appearance: checkoutAppearance });
+        const form = checkout.createForm({ layout: 'expanded' });
+        form.mount('#checkout-form');
 
-      if (result.status === 'requires_action') {
-        const authentication = await stripe.handleNextAction({ clientSecret: result.clientSecret });
-        if (authentication.error) {
-          setError(authentication.error.message ?? 'Card authentication failed. Please try again.');
+        const loadResult = await checkout.loadActions();
+        if (!active) return;
+        const actions = loadResult.actions;
+        if (loadResult.type !== 'success' || !actions) {
+          setError('Payment options could not be loaded. Please try again.');
           return;
         }
-        const finalized = await api.post('/monetization/premium/finalize', {
-          paymentIntentId: result.paymentIntentId,
-        });
-        result = finalized.data.data;
-      }
 
-      if (result.status === 'active') {
-        await refreshUser();
-        router.push('/dashboard');
+        form.on('confirm', async (event) => {
+          setError('');
+          setIsConfirming(true);
+          try {
+            await actions.confirm({ formConfirmEvent: event });
+          } catch (err) {
+            logger.error('Premium Checkout confirmation failed', err);
+            setError(getErrorMessage(err, 'Your payment could not be confirmed. Please try again.'));
+          } finally {
+            setIsConfirming(false);
+          }
+        });
+      } catch (err) {
+        logger.error('Premium Checkout form initialization failed', err);
+        setError(getErrorMessage(err, 'Checkout could not be initialized. Please try again.'));
       }
-    } catch (err) {
-      logger.error('Premium purchase failed', err);
-      setError(getErrorMessage(err, 'Something went wrong while processing your payment. Please try again.'));
-    } finally {
-      setIsPurchasing(false);
-    }
-  };
+    };
+
+    void mountForm();
+    return () => {
+      active = false;
+    };
+  }, [clientSecret]);
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <div className="space-y-4">
       {error && <div className="p-4 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">{error}</div>}
-
-      <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">Card details</label>
-        <div className="px-4 py-3 border border-gray-300 rounded-lg bg-white">
-          <CardElement options={{ hidePostalCode: false, style: { base: { fontSize: '16px' } } }} />
-        </div>
-      </div>
-
-      <Button type="submit" fullWidth size="lg" isLoading={isPurchasing} disabled={!stripe || isPurchasing}>
-        Subscribe for ${(priceCents / 100).toFixed(2)}/month
-      </Button>
-    </form>
+      {isConfirming && <p className="text-sm text-gray-600">Confirming your payment...</p>}
+      <div id="checkout-form" />
+    </div>
   );
 }
 
 export default function PremiumPage() {
   const { user, isLoading: authLoading } = useRequireAuth();
+  const { refreshUser } = useAuth();
+  const router = useRouter();
   const [priceCents, setPriceCents] = useState<number | null>(null);
+  const [stripeReady, setStripeReady] = useState(false);
+  const [isCreatingSession, setIsCreatingSession] = useState(false);
+  const [clientSecret, setClientSecret] = useState('');
+  const [checkoutError, setCheckoutError] = useState('');
+  const [isCompletingSession, setIsCompletingSession] = useState(false);
+
+  useEffect(() => {
+    if (window.Stripe) setStripeReady(true);
+  }, []);
+
+  useEffect(() => {
+    const sessionId = new URLSearchParams(window.location.search).get('session_id');
+    if (!sessionId) return;
+
+    let active = true;
+    setIsCompletingSession(true);
+    api
+      .post('/monetization/premium/complete-session', { sessionId })
+      .then(async (res) => {
+        if (active && res.data.data.status === 'active') {
+          await refreshUser();
+          router.replace('/dashboard');
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          logger.error('Premium Checkout completion failed', err);
+          setCheckoutError(getErrorMessage(err, 'We could not confirm your payment yet. Please try again.'));
+        }
+      })
+      .finally(() => {
+        if (active) setIsCompletingSession(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [refreshUser, router]);
+
+  const startCheckout = async () => {
+    setCheckoutError('');
+    setIsCreatingSession(true);
+    try {
+      const response = await api.post('/monetization/premium/checkout-session');
+      setClientSecret(response.data.data.clientSecret);
+    } catch (err) {
+      logger.error('Premium Checkout session creation failed', err);
+      setCheckoutError(getErrorMessage(err, 'Checkout is temporarily unavailable. Please try again.'));
+    } finally {
+      setIsCreatingSession(false);
+    }
+  };
 
   useEffect(() => {
     api
@@ -166,18 +251,38 @@ export default function PremiumPage() {
                 <div className="flex justify-center">
                   <Spinner />
                 </div>
-              ) : stripePromise ? (
+              ) : publishableKey ? (
                 <>
                   <div className="text-center mb-6">
                     <p className="text-3xl font-bold text-gray-900">
                       ${(priceCents / 100).toFixed(2)}
                       <span className="text-base font-normal text-gray-500">/month</span>
                     </p>
-                    <p className="text-xs text-gray-500 mt-1">Billed monthly. Cancel anytime.</p>
+                    <p className="text-xs text-gray-500 mt-1">Automatically billed monthly.</p>
                   </div>
-                  <Elements stripe={stripePromise}>
-                    <CheckoutForm priceCents={priceCents} />
-                  </Elements>
+                  {checkoutError && (
+                    <div className="mb-4 p-4 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm">
+                      {checkoutError}
+                    </div>
+                  )}
+                  {isCompletingSession ? (
+                    <div className="flex justify-center">
+                      <Spinner />
+                    </div>
+                  ) : clientSecret ? (
+                    <CheckoutForm clientSecret={clientSecret} />
+                  ) : (
+                    <Button
+                      type="button"
+                      fullWidth
+                      size="lg"
+                      isLoading={isCreatingSession}
+                      disabled={!stripeReady || isCreatingSession}
+                      onClick={startCheckout}
+                    >
+                      Subscribe for ${(priceCents / 100).toFixed(2)}/month
+                    </Button>
+                  )}
                 </>
               ) : (
                 <p className="text-sm text-gray-600 text-center">

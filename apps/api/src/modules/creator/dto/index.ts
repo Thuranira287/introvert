@@ -13,6 +13,12 @@ export class FinalizePremiumDto {
   paymentIntentId: string;
 }
 
+export class CompletePremiumCheckoutDto {
+  @IsString()
+  @Matches(/^cs_(test|live)_[A-Za-z0-9]+$/, { message: 'sessionId must be a Stripe Checkout Session id' })
+  sessionId: string;
+}
+
 export class SetProfileAdsDto {
   @IsBoolean()
   enabled: boolean;
