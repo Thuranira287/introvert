@@ -42,6 +42,7 @@ export class CreatorController {
     return this.analyticsService.getUserDashboard(userId);
   }
 
+  @Public()
   @Get('monetization/premium-price')
   getPremiumPrice() {
     return { priceCents: this.monetizationService.getPremiumMonthlyPriceCents(), billingPeriod: 'monthly' };
