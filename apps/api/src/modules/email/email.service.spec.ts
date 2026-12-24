@@ -35,7 +35,11 @@ describe('EmailService', () => {
   });
 
   describe('when configured', () => {
-    const settings = { SENDGRID_API_KEY: 'SG.test-key', EMAIL_SENDER: 'App <no-reply@example.com>' };
+    const settings = {
+      EMAIL_PROVIDER: 'sendgrid',
+      SENDGRID_API_KEY: 'SG.test-key',
+      EMAIL_SENDER: 'App <no-reply@example.com>',
+    };
 
     it('sends the reset link through SendGrid with the configured sender and API key', async () => {
       mockedPost.mockResolvedValue({ status: 200 });
@@ -50,6 +54,26 @@ describe('EmailService', () => {
       });
       expect(body.content[0].value).toContain(RESET_URL);
       expect(options.headers.Authorization).toBe('Bearer SG.test-key');
+    });
+
+    it('sends through the provider selected in the environment', async () => {
+      mockedPost.mockResolvedValue({ status: 200 });
+
+      await buildService({
+        EMAIL_PROVIDER: 'resend',
+        RESEND_API_KEY: 're_test-key',
+        EMAIL_FROM: 'Introvert Corner <verified@example.com>',
+      }).sendEmailVerification('user@example.com', 'https://app.example.com/verify-email?token=abc');
+
+      const [url, body, options] = mockedPost.mock.calls[0];
+      expect(url).toBe('https://api.resend.com/emails');
+      expect(body).toMatchObject({
+        from: 'Introvert Corner <verified@example.com>',
+        to: ['user@example.com'],
+        subject: 'Verify your Introvert Corner email',
+      });
+      expect(body.html).toContain('https://app.example.com/verify-email?token=abc');
+      expect(options.headers.Authorization).toBe('Bearer re_test-key');
     });
 
     it('escapes the link when embedding it in HTML', async () => {
@@ -75,10 +99,11 @@ describe('EmailService', () => {
     it('sends the verification link through SendGrid', async () => {
       mockedPost.mockResolvedValue({ status: 200 });
 
-      await buildService({ SENDGRID_API_KEY: 'SG.test-key', EMAIL_SENDER: 'verified@example.com' }).sendEmailVerification(
-        'user@example.com',
-        'https://app.example.com/verify-email?token=abc',
-      );
+      await buildService({
+        EMAIL_PROVIDER: 'sendgrid',
+        SENDGRID_API_KEY: 'SG.test-key',
+        EMAIL_SENDER: 'verified@example.com',
+      }).sendEmailVerification('user@example.com', 'https://app.example.com/verify-email?token=abc');
 
       const [url, body, options] = mockedPost.mock.calls[0];
       expect(url).toBe('https://api.sendgrid.com/v3/mail/send');
@@ -91,14 +116,14 @@ describe('EmailService', () => {
       mockedPost.mockRejectedValue({ isAxiosError: true, response: { status: 401 } });
 
       await expect(
-        buildService({ SENDGRID_API_KEY: 'SG.test-key' }).sendEmailVerification(
+        buildService({ EMAIL_PROVIDER: 'sendgrid', SENDGRID_API_KEY: 'SG.test-key' }).sendEmailVerification(
           'user@example.com',
           'https://app.example.com/verify-email?token=secret-token',
         ),
       ).rejects.toThrow('Transactional email delivery failed');
 
       const logged = JSON.stringify(errorSpy.mock.calls);
-      expect(logged).toContain('SendGrid HTTP 401');
+      expect(logged).toContain('sendgrid HTTP 401');
       expect(logged).not.toContain('secret-token');
       expect(logged).not.toContain('user@example.com');
     });
@@ -108,7 +133,7 @@ describe('EmailService', () => {
 
       await expect(
         buildService({}).sendEmailVerification('user@example.com', 'https://x.test/verify-email?token=top-secret'),
-      ).rejects.toThrow('SendGrid is not configured');
+      ).rejects.toThrow('resend is not configured');
 
       expect(JSON.stringify([...logSpy.mock.calls, ...warnSpy.mock.calls])).not.toContain('top-secret');
     });

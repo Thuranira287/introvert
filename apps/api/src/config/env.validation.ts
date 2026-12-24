@@ -1,10 +1,15 @@
 import { plainToInstance } from 'class-transformer';
-import { IsEnum, IsNumber, IsOptional, IsString, validateSync } from 'class-validator';
+import { IsEnum, IsIn, IsNumber, IsOptional, IsString, validateSync } from 'class-validator';
 
 enum Environment {
   Development = 'development',
   Production = 'production',
   Test = 'test',
+}
+
+enum EmailProvider {
+  Resend = 'resend',
+  SendGrid = 'sendgrid',
 }
 
 class EnvironmentVariables {
@@ -56,7 +61,20 @@ class EnvironmentVariables {
 
   @IsString()
   @IsOptional()
+  @IsIn(Object.values(EmailProvider))
+  EMAIL_PROVIDER: EmailProvider = EmailProvider.Resend;
+
+  @IsString()
+  @IsOptional()
+  RESEND_API_KEY?: string;
+
+  @IsString()
+  @IsOptional()
   SENDGRID_API_KEY?: string;
+
+  @IsString()
+  @IsOptional()
+  EMAIL_FROM?: string;
 
   @IsString()
   @IsOptional()
@@ -130,8 +148,13 @@ export function validate(config: Record<string, unknown>) {
     if (hasGoogleClientId && !validatedConfig.GOOGLE_CALLBACK_URL) {
       throw new Error('GOOGLE_CALLBACK_URL must be set when Google sign-in is enabled');
     }
-    if (!validatedConfig.SENDGRID_API_KEY || !validatedConfig.EMAIL_SENDER) {
-      throw new Error('SENDGRID_API_KEY and EMAIL_SENDER must be set in production');
+    const emailApiKey =
+      validatedConfig.EMAIL_PROVIDER === EmailProvider.Resend
+        ? validatedConfig.RESEND_API_KEY
+        : validatedConfig.SENDGRID_API_KEY;
+    if (!emailApiKey || !(validatedConfig.EMAIL_FROM || validatedConfig.EMAIL_SENDER)) {
+      const keyName = validatedConfig.EMAIL_PROVIDER === EmailProvider.Resend ? 'RESEND_API_KEY' : 'SENDGRID_API_KEY';
+      throw new Error(`${keyName} and EMAIL_FROM (or EMAIL_SENDER) must be set in production`);
     }
 
     const weak = (['JWT_SECRET', 'JWT_REFRESH_SECRET'] as const).filter((key) => {

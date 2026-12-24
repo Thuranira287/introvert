@@ -3,8 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 
 const SENDGRID_ENDPOINT = 'https://api.sendgrid.com/v3/mail/send';
+const RESEND_ENDPOINT = 'https://api.resend.com/emails';
 const REQUEST_TIMEOUT_MS = 10_000;
 const DEFAULT_FROM = 'Introvert Corner <no-reply@introvertcorner.app>';
+type EmailProvider = 'resend' | 'sendgrid';
 
 function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -16,19 +18,21 @@ function maskEmail(email: string): string {
 }
 
 /**
- * Transactional email via SendGrid. Provider failures are logged and surfaced
- * to callers so verification-email failures are visible in API logs.
+ * Transactional email through the provider configured in the environment.
+ * Provider failures are logged and surfaced to callers.
  */
 @Injectable()
 export class EmailService {
   private readonly logger = new Logger(EmailService.name);
   private readonly apiKey?: string;
   private readonly sender: string;
+  private readonly provider: EmailProvider;
   private readonly isProduction: boolean;
 
   constructor(config: ConfigService) {
-    this.apiKey = config.get<string>('SENDGRID_API_KEY') || undefined;
-    this.sender = config.get<string>('EMAIL_SENDER') || DEFAULT_FROM;
+    this.provider = config.get<EmailProvider>('EMAIL_PROVIDER') || 'resend';
+    this.apiKey = config.get<string>(this.provider === 'resend' ? 'RESEND_API_KEY' : 'SENDGRID_API_KEY') || undefined;
+    this.sender = config.get<string>('EMAIL_FROM') || config.get<string>('EMAIL_SENDER') || DEFAULT_FROM;
     this.isProduction = process.env.NODE_ENV === 'production';
   }
 
@@ -68,34 +72,39 @@ export class EmailService {
 
   private async send(to: string, subject: string, html: string): Promise<boolean> {
     if (!this.apiKey) {
-      this.logger.warn(`Email "${subject}" to ${maskEmail(to)} was not sent: SENDGRID_API_KEY is not configured`);
-      if (this.isProduction) throw new Error('SendGrid is not configured');
+      const keyName = this.provider === 'resend' ? 'RESEND_API_KEY' : 'SENDGRID_API_KEY';
+      this.logger.warn(`Email "${subject}" to ${maskEmail(to)} was not sent: ${keyName} is not configured`);
+      if (this.isProduction) throw new Error(`${this.provider} is not configured`);
       return false;
     }
 
-    const senderMatch = this.sender.match(/^(.*?)\s*<([^<>]+)>$/);
-    const from = senderMatch
-      ? { email: senderMatch[2].trim(), name: senderMatch[1].trim() || 'Introvert Corner' }
-      : { email: this.sender };
-
     try {
       await axios.post(
-        SENDGRID_ENDPOINT,
-        {
-          personalizations: [{ to: [{ email: to }] }],
-          from,
-          subject,
-          content: [{ type: 'text/html', value: html }],
-        },
+        this.provider === 'resend' ? RESEND_ENDPOINT : SENDGRID_ENDPOINT,
+        this.provider === 'resend'
+          ? { from: this.sender, to: [to], subject, html }
+          : {
+              personalizations: [{ to: [{ email: to }] }],
+              from: this.getSendGridSender(),
+              subject,
+              content: [{ type: 'text/html', value: html }],
+            },
         { headers: { Authorization: `Bearer ${this.apiKey}` }, timeout: REQUEST_TIMEOUT_MS },
       );
       return true;
     } catch (error) {
       const status = axios.isAxiosError(error) ? error.response?.status : undefined;
       this.logger.error(
-        `Failed to send email "${subject}" to ${maskEmail(to)}${status ? ` (SendGrid HTTP ${status})` : ''}`,
+        `Failed to send email "${subject}" to ${maskEmail(to)}${status ? ` (${this.provider} HTTP ${status})` : ''}`,
       );
       throw new Error('Transactional email delivery failed');
     }
+  }
+
+  private getSendGridSender(): { email: string; name?: string } {
+    const senderMatch = this.sender.match(/^(.*?)\s*<([^<>]+)>$/);
+    return senderMatch
+      ? { email: senderMatch[2].trim(), name: senderMatch[1].trim() || 'Introvert Corner' }
+      : { email: this.sender };
   }
 }
