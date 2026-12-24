@@ -10,19 +10,8 @@ import { AdUnit } from '@/components/ads/AdUnit';
 import { AD_SLOTS } from '@/components/ads/ad-slots';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import api from '@/lib/api';
-import { Bot, Heart, MessageSquare, ArrowRight, BookOpen, CalendarDays, Compass, Users } from 'lucide-react';
+import { BookOpen, CalendarDays, Compass, Users } from 'lucide-react';
 import { logger } from '@/lib/logger';
-
-interface BlogSummary {
-  id: string;
-  title: string;
-  excerpt?: string;
-  slug: string;
-  readingTime: number;
-  createdAt: string;
-  author: { id: string; username: string; displayName: string };
-  _count: { likes: number; comments: number };
-}
 
 interface SuggestedUser {
   id: string;
@@ -37,43 +26,30 @@ function initialsOf(name: string) {
 
 export default function DashboardPage() {
   const { user, isLoading: authLoading } = useRequireAuth();
-  const [blogs, setBlogs] = useState<BlogSummary[]>([]);
   const [suggested, setSuggested] = useState<SuggestedUser[]>([]);
   const [stats, setStats] = useState<{ followers: number; following: number; blogs: number } | null>(null);
-  const [liked, setLiked] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
+  const [sidebarError, setSidebarError] = useState('');
 
   useEffect(() => {
     if (!user) return;
 
     (async () => {
       try {
-        const [blogsRes, suggestedRes, statsRes] = await Promise.all([
-          api.get('/blogs/trending'),
+        const [suggestedRes, statsRes] = await Promise.all([
           api.get('/users/me/suggested'),
           api.get('/users/me/stats'),
         ]);
-        setBlogs(blogsRes.data.data);
         setSuggested(suggestedRes.data.data);
         setStats(statsRes.data.data);
       } catch (err) {
         logger.error('Failed to load dashboard data', err);
+        setSidebarError('Some dashboard details couldn’t be loaded.');
       } finally {
         setIsLoading(false);
       }
     })();
   }, [user]);
-
-  const toggleLike = async (blogId: string) => {
-    const newLiked = new Set(liked);
-    newLiked.has(blogId) ? newLiked.delete(blogId) : newLiked.add(blogId);
-    setLiked(newLiked);
-    try {
-      await api.post(`/blogs/${blogId}/like`);
-    } catch {
-      setLiked(liked);
-    }
-  };
 
   const followUser = async (userId: string) => {
     try {
@@ -143,85 +119,11 @@ export default function DashboardPage() {
             </aside>
 
             <div className="min-w-0 space-y-5">
-              <MediaFeed />
-
-              <Card hoverable className="bg-gradient-to-r from-indigo-50 to-indigo-100 border-indigo-200">
-                <CardBody>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="text-lg font-bold text-gray-900 mb-1">Chat with AI Assistant</h3>
-                      <p className="text-gray-600 text-sm">Get personalized advice from our AI companion</p>
-                    </div>
-                    <div className="w-12 h-12 rounded-full bg-white flex items-center justify-center flex-shrink-0">
-                      <Bot size={24} className="text-indigo-600" strokeWidth={1.75} />
-                    </div>
-                  </div>
-                  <Button variant="primary" className="mt-4" asChild>
-                    <Link href="/ai-chat">Start Conversation</Link>
-                  </Button>
-                </CardBody>
-              </Card>
-
               <div>
-                <div className="flex justify-between items-center mb-4">
-                  <h2 className="text-2xl font-bold text-gray-900">Trending Blogs</h2>
-                  <Link href="/blogs" className="text-indigo-600 hover:text-indigo-700 font-medium flex items-center gap-1">
-                    View All <ArrowRight size={16} />
-                  </Link>
-                </div>
-
-                {isLoading ? (
-                  <div className="flex justify-center py-12">
-                    <Spinner />
-                  </div>
-                ) : blogs.length === 0 ? (
-                  <Card>
-                    <CardBody className="text-center py-8 text-gray-500">
-                      No blogs yet. Be the first to write one!
-                    </CardBody>
-                  </Card>
-                ) : (
-                  <div className="space-y-4">
-                    {blogs.map((blog) => (
-                      <Card key={blog.id} hoverable>
-                        <CardBody>
-                          <div className="flex gap-4">
-                            <Avatar size="lg" initials={initialsOf(blog.author.displayName)} />
-                            <div className="flex-1">
-                              <Link href={`/blogs/${blog.slug}`}>
-                                <h3 className="text-lg font-bold text-gray-900 hover:text-indigo-600 mb-2">
-                                  {blog.title}
-                                </h3>
-                              </Link>
-                              <p className="text-gray-600 text-sm mb-3">{blog.excerpt}</p>
-                              <div className="flex items-center gap-4 text-sm text-gray-500">
-                                <Link href={`/profile/${blog.author.username}`} className="hover:text-indigo-600">
-                                  {blog.author.displayName}
-                                </Link>
-                                <span>{blog.readingTime} min read</span>
-                              </div>
-                              <div className="flex gap-4 mt-4">
-                                <button
-                                  onClick={() => toggleLike(blog.id)}
-                                  className={`flex items-center gap-2 text-sm font-medium ${
-                                    liked.has(blog.id) ? 'text-red-600' : 'text-gray-600 hover:text-red-600'
-                                  }`}
-                                >
-                                  <Heart size={16} fill={liked.has(blog.id) ? 'currentColor' : 'none'} />
-                                  {blog._count.likes + (liked.has(blog.id) ? 1 : 0)}
-                                </button>
-                                <span className="flex items-center gap-2 text-sm font-medium text-gray-600">
-                                  <MessageSquare size={16} /> {blog._count.comments}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                        </CardBody>
-                      </Card>
-                    ))}
-                  </div>
-                )}
+                <h2 className="text-xl font-semibold text-[#344737]">Your feed</h2>
+                <p className="mt-1 text-sm text-[#7b8178]">A little from the people and moments around your corner.</p>
               </div>
+              <MediaFeed />
             </div>
 
             <aside className="space-y-5">
@@ -252,7 +154,7 @@ export default function DashboardPage() {
                 </CardHeader>
                 <CardBody>
                   {suggested.length === 0 ? (
-                    <p className="text-sm text-gray-500">No suggestions right now — check back later.</p>
+                    <p className="text-sm text-gray-500">{isLoading ? 'Loading people…' : 'No suggestions right now — check back later.'}</p>
                   ) : (
                     <div className="space-y-4">
                       {suggested.map((s) => (
@@ -298,6 +200,8 @@ export default function DashboardPage() {
                   </CardBody>
                 </Card>
               )}
+
+              {sidebarError && <p role="status" className="text-xs text-amber-700">{sidebarError}</p>}
 
               <Card bordered={false} className="p-2">
                 <p className="text-[10px] uppercase tracking-wide text-gray-400 mb-1 px-1">Advertisement</p>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '../context/AuthContext';
 
 const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN'];
@@ -15,15 +15,16 @@ const ADMIN_ROLES = ['ADMIN', 'SUPER_ADMIN'];
 export function useRequireAdmin() {
   const { user, isLoading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
 
   useEffect(() => {
     if (isLoading) return;
     if (!user) {
-      router.push('/login');
+      router.push(`/login?redirect=${encodeURIComponent(pathname || '/admin')}`);
     } else if (!ADMIN_ROLES.includes(user.role)) {
       router.push('/dashboard');
     }
-  }, [isLoading, user, router]);
+  }, [isLoading, user, router, pathname]);
 
   return { user, isLoading, isAuthorized: !!user && ADMIN_ROLES.includes(user.role) };
 }

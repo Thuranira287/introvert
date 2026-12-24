@@ -19,7 +19,7 @@ export interface AuthUser {
 interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (usernameOrEmail: string, password: string, redirectTo?: string) => Promise<void>;
   register: (data: { email: string; username: string; password: string; displayName: string }) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<AuthUser | null>;
@@ -54,12 +54,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [fetchMe]);
 
   const login = useCallback(
-    async (email: string, password: string) => {
-      const response = await api.post('/auth/login', { email, password });
+    async (usernameOrEmail: string, password: string, redirectTo?: string) => {
+      const response = await api.post('/auth/login', { email: usernameOrEmail, password });
       const { user: loggedInUser, accessToken, refreshToken } = response.data.data;
       tokenStorage.setTokens(accessToken, refreshToken);
       setUser(loggedInUser);
-      router.push('/dashboard');
+      const target = redirectTo ? new URL(redirectTo, window.location.origin) : null;
+      router.push(
+        target?.origin === window.location.origin
+          ? `${target.pathname}${target.search}${target.hash}`
+          : '/dashboard',
+      );
     },
     [router],
   );

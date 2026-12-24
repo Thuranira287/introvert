@@ -59,12 +59,15 @@ export class CommentsService {
       where: { blogId },
       include: {
         author: { select: AUTHOR_SELECT },
-        _count: { select: { replies: true } },
+        _count: { select: { replies: true, likes: true } },
       },
       orderBy: { createdAt: 'asc' },
     });
 
-    const byId = new Map(comments.map((c) => [c.id, { ...c, replies: [] as any[] }]));
+    const byId = new Map(comments.map((c) => [
+      c.id,
+      { ...c, likeCount: c._count.likes, replies: [] as any[] },
+    ]));
     const roots: any[] = [];
 
     for (const comment of byId.values()) {
@@ -76,6 +79,32 @@ export class CommentsService {
     }
 
     return roots;
+  }
+
+  async getLikedCommentIds(blogId: string, userId: string) {
+    const blog = await this.prisma.blog.findUnique({ where: { id: blogId }, select: { id: true } });
+    if (!blog) throw new NotFoundException('Blog not found');
+
+    const likes = await this.prisma.like.findMany({
+      where: { userId, comment: { blogId } },
+      select: { commentId: true },
+    });
+    return likes.flatMap((like) => like.commentId ? [like.commentId] : []);
+  }
+
+  async toggleLike(commentId: string, userId: string) {
+    const comment = await this.prisma.comment.findUnique({ where: { id: commentId }, select: { id: true } });
+    if (!comment) throw new NotFoundException('Comment not found');
+
+    const where = { userId_commentId: { userId, commentId } };
+    const existing = await this.prisma.like.findUnique({ where });
+    if (existing) {
+      await this.prisma.like.delete({ where });
+      return { liked: false };
+    }
+
+    await this.prisma.like.create({ data: { userId, commentId } });
+    return { liked: true };
   }
 
   async update(userId: string, commentId: string, content: string) {

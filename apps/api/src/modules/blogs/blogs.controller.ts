@@ -102,6 +102,12 @@ export class BlogsController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get(':blogId/like')
+  getBlogLikeStatus(@Param('blogId') blogId: string, @CurrentUser('id') userId: string) {
+    return this.blogsService.getBlogLikeStatus(blogId, userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Post(':blogId/like')
   likeBlog(@Param('blogId') blogId: string, @CurrentUser('id') userId: string) {
     return this.blogsService.likeBlog(blogId, userId);

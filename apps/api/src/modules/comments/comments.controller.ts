@@ -26,6 +26,18 @@ export class CommentsController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get('blogs/:blogId/comments/likes')
+  getMyCommentLikes(@CurrentUser('id') userId: string, @Param('blogId') blogId: string) {
+    return this.commentsService.getLikedCommentIds(blogId, userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('comments/:commentId/like')
+  toggleLike(@CurrentUser('id') userId: string, @Param('commentId') commentId: string) {
+    return this.commentsService.toggleLike(commentId, userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Patch('comments/:commentId')
   update(
     @CurrentUser('id') userId: string,

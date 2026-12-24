@@ -1,360 +1,208 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ArrowRight, BookOpen, Compass, Feather, Users } from 'lucide-react';
 import { Header } from '@/components/Header';
-import { AdUnit } from '@/components/ads/AdUnit';
-import { AD_SLOTS } from '@/components/ads/ad-slots';
-import {
-  ArrowRight,
-  BookOpen,
-  CalendarDays,
-  Compass,
-  Feather,
-  Heart,
-  LockKeyhole,
-  MessageCircle,
-  Plus,
-  Sparkles,
-  Users,
-} from 'lucide-react';
+import { Card, CardBody } from '@/components/ui';
+import { useAuth } from '@/context/AuthContext';
+import api from '@/lib/api';
+import { logger } from '@/lib/logger';
 
-const navigation = [
-  { label: 'Your corner', href: '/register', icon: Feather, active: true },
-  { label: 'Discover people', href: '/discover', icon: Compass },
-  { label: 'Communities', href: '/communities', icon: Users },
-  { label: 'Stories & blogs', href: '/blogs', icon: BookOpen },
-  { label: 'Gentle gatherings', href: '/events', icon: CalendarDays },
-];
+interface FeaturedBlog {
+  id: string;
+  title: string;
+  excerpt?: string | null;
+  slug: string;
+  author: { displayName: string; username: string };
+}
 
-const stories = [
-  { name: 'Maya', initials: 'MC', tone: 'from-rose-200 to-orange-100', note: 'small wins' },
-  { name: 'Theo', initials: 'TN', tone: 'from-sky-200 to-indigo-100', note: 'slow sunday' },
-  { name: 'Ari', initials: 'AP', tone: 'from-emerald-200 to-teal-100', note: 'a thought' },
-  { name: 'June', initials: 'JL', tone: 'from-amber-200 to-yellow-100', note: 'made space' },
-];
-
-const posts = [
+const features = [
   {
-    name: 'Maya Chen',
-    initials: 'MC',
-    handle: '@mayamakesroom',
-    time: '18 min ago',
-    tone: 'from-rose-200 to-orange-100',
-    text: 'Today I said “I need a minute to think about that” instead of answering right away. Turns out, the world didn’t end. I’m counting that as a win.',
-    topic: 'Small wins',
-    likes: '24',
-    replies: '6',
-    artwork: false,
+    icon: Feather,
+    title: 'Share at your pace',
+    description: 'Post a thought, photo, or short video, with control over who can see it.',
   },
   {
-    name: 'Theo Nguyen',
-    initials: 'TN',
-    handle: '@quietlytheo',
-    time: '1 hr ago',
-    tone: 'from-sky-200 to-indigo-100',
-    text: 'A reminder for anyone who needs it: being quiet is not the same as having nothing to say. Sometimes you’re just listening carefully.',
-    topic: 'A gentle reminder',
-    likes: '38',
-    replies: '9',
-    artwork: true,
+    icon: Compass,
+    title: 'Find your people',
+    description: 'Discover members and conversations that feel like a good fit.',
   },
-];
-
-const circles = [
-  { name: 'Quiet book club', detail: 'A chapter at a time', color: 'bg-[#e6ede1]', initials: 'QB' },
-  { name: 'Little life updates', detail: 'Share the small stuff', color: 'bg-[#f4e8df]', initials: 'LU' },
-  { name: 'Slow mornings', detail: 'No rush, just company', color: 'bg-[#e4e9f4]', initials: 'SM' },
+  {
+    icon: Users,
+    title: 'Join a community',
+    description: 'Explore groups built around shared interests and quieter connection.',
+  },
+  {
+    icon: BookOpen,
+    title: 'Read thoughtful stories',
+    description: 'Browse longer-form writing from people in the community.',
+  },
 ];
 
 export default function HomePage() {
+  const { user, isLoading } = useAuth();
+  const router = useRouter();
+  const [featuredBlogs, setFeaturedBlogs] = useState<FeaturedBlog[]>([]);
+  const [isLoadingBlogs, setIsLoadingBlogs] = useState(true);
+  const [featuredError, setFeaturedError] = useState('');
+
+  const loadFeaturedBlogs = useCallback(async () => {
+    setIsLoadingBlogs(true);
+    setFeaturedError('');
+    try {
+      const response = await api.get('/blogs/featured');
+      setFeaturedBlogs(response.data.data);
+    } catch (err) {
+      logger.error('Failed to load featured public stories', err);
+      setFeaturedError('Featured stories couldn’t be loaded right now.');
+    } finally {
+      setIsLoadingBlogs(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isLoading) return;
+    if (user) {
+      router.replace('/dashboard');
+      return;
+    }
+
+    void loadFeaturedBlogs();
+  }, [isLoading, user, router, loadFeaturedBlogs]);
+
+  if (isLoading || user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f6f6f3]">
+        <span className="text-sm text-[#687267]">Opening your corner…</span>
+      </div>
+    );
+  }
+
   return (
     <>
       <Header />
-
-      <main className="min-h-screen bg-[#f6f6f3] px-4 pb-12 pt-6 sm:px-6">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 lg:grid-cols-[220px_minmax(0,1fr)_286px] lg:gap-8">
-          <aside className="hidden lg:block">
-            <div className="sticky top-24 space-y-5">
-              <section className="rounded-2xl border border-[#e9e9e3] bg-white p-3 shadow-[0_3px_14px_rgba(34,41,34,0.03)]">
-                <p className="px-3 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#94988f]">
-                  Find your way
-                </p>
-                <nav aria-label="Explore Introvert Corner" className="space-y-1">
-                  {navigation.map(({ label, href, icon: Icon, active }) => (
-                    <Link
-                      key={label}
-                      href={href}
-                      className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-                        active
-                          ? 'bg-[#edf1e9] text-[#344737]'
-                          : 'text-[#62685f] hover:bg-[#f5f6f2] hover:text-[#344737]'
-                      }`}
-                    >
-                      <Icon size={18} strokeWidth={1.8} />
-                      {label}
-                    </Link>
-                  ))}
-                </nav>
-              </section>
-
-              <section className="rounded-2xl bg-[#344737] p-5 text-white">
-                <div className="mb-4 flex h-9 w-9 items-center justify-center rounded-full bg-white/10">
-                  <LockKeyhole size={17} />
-                </div>
-                <h2 className="text-sm font-semibold">Your pace, your space.</h2>
-                <p className="mt-2 text-xs leading-5 text-white/70">
-                  Share as much or as little as feels right. You’re always in control.
-                </p>
-                <Link
-                  href="/register"
-                  className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#d9e3d2] hover:text-white"
-                >
-                  Make it yours <ArrowRight size={14} />
-                </Link>
-              </section>
-
-              <p className="px-2 text-[11px] leading-5 text-[#969a92]">
-                A quieter corner of the internet ·
-                <Link href="/login" className="ml-1 underline decoration-[#c6c9c1] underline-offset-2 hover:text-[#596052]">
-                  Sign in
-                </Link>
-              </p>
-            </div>
-          </aside>
-
-          <section className="mx-auto w-full max-w-[660px] space-y-5">
-            <div className="relative overflow-hidden rounded-[26px] bg-[#e8ede4] px-6 py-7 sm:px-8 sm:py-8">
-              <div className="pointer-events-none absolute -right-8 -top-16 h-56 w-56 rounded-full border-[34px] border-white/35" />
-              <div className="pointer-events-none absolute -bottom-20 right-28 h-40 w-40 rounded-full bg-[#d8e3d2]/60 blur-2xl" />
-              <div className="relative max-w-[450px]">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#596e56]">
-                  <Sparkles size={13} /> A softer kind of social
-                </span>
-                <h1 className="mt-4 text-[28px] font-semibold leading-tight tracking-[-0.04em] text-[#28382c] sm:text-[34px]">
-                  Good to see you
-                  <br className="hidden sm:block" /> in your corner.
-                </h1>
-                <p className="mt-2 max-w-sm text-sm leading-6 text-[#687267]">
-                  A little space to share a thought, find your people, or simply be here.
-                </p>
-                <Link
-                  href="/register"
-                  className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#344737] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#26372a]"
-                >
-                  Find your people <ArrowRight size={15} />
-                </Link>
-              </div>
-              <span className="absolute bottom-5 right-6 hidden -rotate-6 font-serif text-sm italic text-[#72806e] sm:block">
-                take your time
+      <main className="min-h-screen bg-[#f6f6f3] px-4 pb-14 pt-8 sm:px-6">
+        <div className="mx-auto max-w-6xl">
+          <section className="relative overflow-hidden rounded-[30px] bg-[#e8ede4] px-6 py-12 sm:px-12 sm:py-16">
+            <div className="pointer-events-none absolute -right-12 -top-20 h-72 w-72 rounded-full border-[42px] border-white/35" />
+            <div className="relative max-w-2xl">
+              <span className="inline-flex items-center rounded-full bg-white/70 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#596e56]">
+                A softer kind of social
               </span>
-            </div>
-
-            <section aria-labelledby="stories-heading" className="rounded-2xl border border-[#e9e9e3] bg-white p-4 shadow-[0_3px_14px_rgba(34,41,34,0.03)] sm:p-5">
-              <div className="mb-4 flex items-center justify-between">
-                <div>
-                  <h2 id="stories-heading" className="text-sm font-semibold text-[#343a33]">
-                    From around the corner
-                  </h2>
-                  <p className="mt-0.5 text-xs text-[#92968e]">Little moments, shared gently</p>
-                </div>
-                <Link href="/discover" className="text-xs font-semibold text-[#667b62] hover:text-[#344737]">
-                  See all
-                </Link>
-              </div>
-              <div className="grid grid-cols-4 gap-2 sm:gap-3">
+              <h1 className="mt-5 text-4xl font-semibold leading-tight tracking-[-0.04em] text-[#28382c] sm:text-5xl">
+                Make room for connection, at your own pace.
+              </h1>
+              <p className="mt-4 max-w-xl text-base leading-7 text-[#687267]">
+                Introvert Corner is a calmer place to share a thought, meet like-minded people,
+                and take part when it feels right.
+              </p>
+              <div className="mt-7 flex flex-wrap gap-3">
                 <Link
                   href="/register"
-                  className="group flex min-h-[116px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#d6dbd1] bg-[#fafbf8] px-2 text-center transition hover:border-[#9eae99] hover:bg-[#f5f7f2]"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#344737] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#26372a]"
                 >
-                  <span className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-[#e9eee5] text-[#60745c] transition group-hover:bg-[#dce6d7]">
-                    <Plus size={19} />
-                  </span>
-                  <span className="text-[11px] font-semibold text-[#62685f]">Your moment</span>
-                  <span className="mt-1 text-[10px] text-[#a0a49c]">Add a story</span>
+                  Create your account <ArrowRight size={16} />
                 </Link>
-                {stories.map((story) => (
-                  <Link
-                    key={story.name}
-                    href="/register"
-                    className="group relative flex min-h-[116px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-[#f0f0eb] bg-[#fafaf8] px-2 text-center transition hover:-translate-y-0.5 hover:shadow-sm"
-                  >
-                    <span className={`mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br ${story.tone} text-xs font-bold text-[#4c514a] ring-2 ring-white`}>
-                      {story.initials}
-                    </span>
-                    <span className="text-[11px] font-semibold text-[#4f554d]">{story.name}</span>
-                    <span className="mt-1 text-[10px] text-[#999d95]">{story.note}</span>
-                    <span className="absolute left-2 top-2 h-1.5 w-1.5 rounded-full bg-[#8ba181]" />
-                  </Link>
-                ))}
-              </div>
-            </section>
-
-            <section aria-label="Create a post" className="rounded-2xl border border-[#e9e9e3] bg-white p-4 shadow-[0_3px_14px_rgba(34,41,34,0.03)] sm:p-5">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#e8ede4] text-[#60745c]">
-                  <Feather size={17} />
-                </div>
                 <Link
-                  href="/register"
-                  className="flex h-10 flex-1 items-center rounded-full bg-[#f5f6f3] px-4 text-sm text-[#969a92] transition hover:bg-[#eef0eb]"
+                  href="/blogs"
+                  className="inline-flex items-center gap-2 rounded-full border border-[#cbd4c6] bg-white/70 px-5 py-3 text-sm font-semibold text-[#52664e] transition hover:bg-white"
                 >
-                  What’s on your mind? No rush.
+                  Explore public stories
                 </Link>
               </div>
-              <div className="mt-4 flex items-center justify-between border-t border-[#f0f0ec] pt-3">
-                <span className="flex items-center gap-1.5 text-[11px] text-[#979b93]">
-                  <LockKeyhole size={13} /> Your space is yours
-                </span>
-                <Link
-                  href="/register"
-                  className="rounded-full bg-[#f0f3ed] px-3.5 py-1.5 text-xs font-semibold text-[#52664e] hover:bg-[#e6ece1]"
-                >
-                  Write a note
-                </Link>
-              </div>
-            </section>
-
-            <div className="flex items-center justify-between px-1 pt-1">
-              <h2 className="text-base font-semibold tracking-tight text-[#343a33]">A little from the community</h2>
-              <Link href="/blogs" className="flex items-center gap-1 text-xs font-semibold text-[#667b62] hover:text-[#344737]">
-                More notes <ArrowRight size={14} />
-              </Link>
-            </div>
-
-            {posts.map((post) => (
-              <article key={post.name} className="overflow-hidden rounded-2xl border border-[#e9e9e3] bg-white shadow-[0_3px_14px_rgba(34,41,34,0.03)]">
-                <div className="flex items-start gap-3 p-4 sm:p-5">
-                  <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${post.tone} text-xs font-bold text-[#4c514a]`}>
-                    {post.initials}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-[#343a33]">{post.name}</p>
-                        <p className="mt-0.5 truncate text-[11px] text-[#9a9e96]">{post.handle} · {post.time}</p>
-                      </div>
-                      <span className="shrink-0 rounded-full bg-[#f4f6f1] px-2.5 py-1 text-[10px] font-medium text-[#71806c]">
-                        {post.topic}
-                      </span>
-                    </div>
-                    <p className="mt-4 text-[13px] leading-[1.75] text-[#555b53]">{post.text}</p>
-                  </div>
-                </div>
-                {post.artwork && (
-                  <div className="relative mx-4 mb-4 overflow-hidden rounded-xl bg-[#e7edf0] px-6 py-7 sm:mx-5">
-                    <div className="absolute -right-4 -top-12 h-36 w-36 rounded-full bg-[#cbdbe2] opacity-70" />
-                    <div className="absolute -bottom-16 right-16 h-32 w-32 rounded-full bg-[#d9e5e3] opacity-80" />
-                    <p className="relative max-w-sm font-serif text-lg italic leading-7 text-[#52666a]">
-                      “There is no deadline for becoming yourself.”
-                    </p>
-                    <p className="relative mt-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#819195]">
-                      a note to keep
-                    </p>
-                  </div>
-                )}
-                <div className="mx-4 flex items-center justify-between border-t border-[#f0f0ec] py-3 text-[11px] text-[#92968e] sm:mx-5">
-                  <span className="flex items-center gap-1.5">
-                    <Heart size={14} className="text-[#b6877d]" /> {post.likes} kind reactions
-                  </span>
-                  <span>{post.replies} thoughtful replies</span>
-                </div>
-                <div className="mx-4 grid grid-cols-2 border-t border-[#f0f0ec] py-1 sm:mx-5">
-                  <Link href="/register" className="flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-medium text-[#777d74] transition hover:bg-[#f7f8f5] hover:text-[#52664e]">
-                    <Heart size={15} /> Leave a little love
-                  </Link>
-                  <Link href="/register" className="flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-medium text-[#777d74] transition hover:bg-[#f7f8f5] hover:text-[#52664e]">
-                    <MessageCircle size={15} /> Join the conversation
-                  </Link>
-                </div>
-              </article>
-            ))}
-
-            <div className="rounded-2xl border border-[#e5e9e0] bg-[#f0f3ed] px-5 py-4 text-center">
-              <p className="text-sm font-medium text-[#4d5e49]">There’s no pressure to keep scrolling.</p>
-              <p className="mt-1 text-xs text-[#828b7d]">Come back whenever you feel like it.</p>
             </div>
           </section>
 
-          <aside className="hidden lg:block">
-            <div className="sticky top-24 space-y-5">
-              <section className="rounded-2xl border border-[#e9e9e3] bg-white p-5 shadow-[0_3px_14px_rgba(34,41,34,0.03)]">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-sm font-semibold text-[#343a33]">Find your circle</h2>
-                    <p className="mt-1 text-xs text-[#92968e]">A few friendly places to start</p>
-                  </div>
-                  <Users size={17} className="text-[#8b9b84]" />
-                </div>
-                <div className="mt-4 space-y-4">
-                  {circles.map((circle) => (
-                    <Link key={circle.name} href="/communities" className="group flex items-center gap-3">
-                      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${circle.color} text-[10px] font-bold text-[#5b6258]`}>
-                        {circle.initials}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-semibold text-[#4a5048] group-hover:text-[#52664e]">{circle.name}</span>
-                        <span className="mt-1 block truncate text-[10px] text-[#9a9e96]">{circle.detail}</span>
-                      </span>
-                      <ArrowRight size={14} className="text-[#adb2a8] transition group-hover:translate-x-0.5 group-hover:text-[#71806c]" />
-                    </Link>
-                  ))}
-                </div>
-                <Link href="/communities" className="mt-5 flex items-center justify-center gap-1 rounded-full bg-[#f2f4ef] py-2 text-xs font-semibold text-[#60745c] transition hover:bg-[#e8ede4]">
-                  Explore communities <ArrowRight size={14} />
-                </Link>
-              </section>
-
-              <section className="rounded-2xl border border-[#e9e9e3] bg-white p-5 shadow-[0_3px_14px_rgba(34,41,34,0.03)]">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f2ece4] text-[#9a7857]">
-                    <Sparkles size={15} />
-                  </span>
-                  <h2 className="text-sm font-semibold text-[#343a33]">A gentle prompt</h2>
-                </div>
-                <p className="mt-4 font-serif text-[15px] leading-6 text-[#676c63]">
-                  What’s one small thing that made today feel a little more like yours?
-                </p>
-                <Link href="/register" className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#667b62] hover:text-[#344737]">
-                  Answer in your own time <ArrowRight size={14} />
-                </Link>
-              </section>
-
-              <section className="rounded-2xl border border-[#e9e9e3] bg-white p-4 shadow-[0_3px_14px_rgba(34,41,34,0.03)]">
-                <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#a0a49c]">
-                  A little support
-                </p>
-                <Link href="/ai-chat" className="flex items-center justify-between rounded-xl bg-[#f7f7f3] p-3 transition hover:bg-[#f0f3ed]">
-                  <span>
-                    <span className="block text-xs font-semibold text-[#555d52]">Talk it out</span>
-                    <span className="mt-1 block text-[10px] text-[#969a92]">Your AI companion is here</span>
-                  </span>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#71806c]">
-                    <MessageCircle size={15} />
-                  </span>
-                </Link>
-              </section>
-
-              <div className="rounded-2xl border border-[#e9e9e3] bg-white p-3 shadow-[0_3px_14px_rgba(34,41,34,0.03)]">
-                <p className="mb-1 px-1 text-[10px] uppercase tracking-wide text-[#a0a49c]">Advertisement</p>
-                <AdUnit slot={AD_SLOTS.landingBanner} style={{ minHeight: 90 }} />
-              </div>
-
-              <p className="px-2 text-[10px] leading-5 text-[#a0a49c]">
-                <Link href="/premium" className="hover:text-[#62685f]">About</Link>
-                <span className="px-1.5">·</span>
-                <Link href="/premium" className="hover:text-[#62685f]">Privacy</Link>
-                <span className="px-1.5">·</span>
-                <span>Introvert Corner © 2026</span>
-              </p>
+          <section className="mt-10" aria-labelledby="features-heading">
+            <div className="mb-5">
+              <h2 id="features-heading" className="text-xl font-semibold text-[#343a33]">
+                A little space for what matters to you
+              </h2>
+              <p className="mt-1 text-sm text-[#82897e]">Join in, look around, or simply take your time.</p>
             </div>
-          </aside>
-        </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {features.map(({ icon: Icon, title, description }) => (
+                <Card key={title} className="border-[#e8e9e3]">
+                  <CardBody className="h-full p-5">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#edf1e9] text-[#596e56]">
+                      <Icon size={18} />
+                    </span>
+                    <h3 className="mt-4 text-sm font-semibold text-[#343a33]">{title}</h3>
+                    <p className="mt-2 text-xs leading-5 text-[#777d74]">{description}</p>
+                  </CardBody>
+                </Card>
+              ))}
+            </div>
+          </section>
 
-        <div className="mx-auto mt-8 max-w-7xl border-t border-[#e8e9e3] pt-5 text-center text-xs text-[#92968e] lg:hidden">
-          <div className="mb-3 flex justify-center gap-5">
-            <Link href="/discover" className="hover:text-[#52664e]">Discover</Link>
-            <Link href="/communities" className="hover:text-[#52664e]">Communities</Link>
-            <Link href="/blogs" className="hover:text-[#52664e]">Stories</Link>
-          </div>
-          <span>Introvert Corner · Your pace, your space.</span>
+          <section className="mt-12" aria-labelledby="featured-heading">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <div>
+                <h2 id="featured-heading" className="text-xl font-semibold text-[#343a33]">
+                  Featured stories
+                </h2>
+                <p className="mt-1 text-sm text-[#82897e]">Public writing from the community.</p>
+              </div>
+              <Link href="/blogs" className="inline-flex items-center gap-1 text-sm font-semibold text-[#667b62] hover:text-[#344737]">
+                Browse stories <ArrowRight size={15} />
+              </Link>
+            </div>
+            {isLoadingBlogs ? (
+              <Card><CardBody className="py-8 text-center text-sm text-[#82897e]">Loading featured stories…</CardBody></Card>
+            ) : featuredError ? (
+              <Card>
+                <CardBody className="flex flex-col items-center gap-3 py-8 text-center">
+                  <p role="alert" className="text-sm text-red-600">{featuredError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void loadFeaturedBlogs()}
+                    className="text-sm font-semibold text-[#596e56] hover:underline"
+                  >
+                    Try again
+                  </button>
+                </CardBody>
+              </Card>
+            ) : featuredBlogs.length === 0 ? (
+              <Card>
+                <CardBody className="py-8 text-center text-sm text-[#82897e]">
+                  No featured stories yet. You can still browse all public writing.
+                </CardBody>
+              </Card>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-3">
+                {featuredBlogs.slice(0, 3).map((blog) => (
+                  <Card key={blog.id} hoverable>
+                    <CardBody className="flex h-full flex-col p-5">
+                      <Link href={`/blogs/${blog.slug}`} className="font-semibold text-[#343a33] hover:text-[#667b62]">
+                        {blog.title}
+                      </Link>
+                      {blog.excerpt && <p className="mt-2 line-clamp-3 text-sm leading-6 text-[#777d74]">{blog.excerpt}</p>}
+                      <Link href={`/profile/${blog.author.username}`} className="mt-auto pt-4 text-xs text-[#8a9086] hover:text-[#52664e]">
+                        By {blog.author.displayName}
+                      </Link>
+                    </CardBody>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="mt-12 flex flex-col items-start justify-between gap-4 rounded-2xl border border-[#e5e9e0] bg-white px-5 py-6 sm:flex-row sm:items-center sm:px-8">
+            <div>
+              <h2 className="text-lg font-semibold text-[#344737]">Find the way that feels right.</h2>
+              <p className="mt-1 text-sm text-[#82897e]">Create an account to join conversations and connect with the community.</p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Link href="/login" className="inline-flex items-center rounded-full bg-[#f0f3ed] px-4 py-2.5 text-sm font-medium text-[#52664e] hover:bg-[#e6ece1]">
+                Log in
+              </Link>
+              <Link href="/register" className="inline-flex items-center gap-2 rounded-full bg-[#344737] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#26372a]">
+                Sign up <ArrowRight size={15} />
+              </Link>
+            </div>
+          </section>
         </div>
       </main>
     </>

@@ -94,6 +94,12 @@ enum MediaType {
   VIDEO
 }
 
+enum PostAudience {
+  PUBLIC
+  FOLLOWERS
+  PRIVATE
+}
+
 enum AchievementCriteriaType {
   BLOG_COUNT
   COMMUNITY_POST_COUNT
@@ -201,14 +207,18 @@ model MediaPost {
   userId     String
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   caption    String?   @db.VarChar(500)
-  mediaUrl   String
-  publicId   String
-  mediaType  MediaType
-  fileSize   Int
+  mediaUrl   String?
+  publicId   String?
+  mediaType  MediaType?
+  fileSize   Int?
+  audience   PostAudience @default(PUBLIC)
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
+  likes      Like[]
+
   @@index([userId, createdAt])
+  @@index([audience, createdAt])
 }
 
 model EmailVerificationToken {
@@ -336,6 +346,7 @@ model Comment {
   parentId  String?
   parent    Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
   replies   Comment[] @relation("CommentReplies")
+  likes     Like[]
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
@@ -346,11 +357,17 @@ model Like {
   id        String   @id @default(uuid())
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  blogId    String
-  blog      Blog     @relation(fields: [blogId], references: [id], onDelete: Cascade)
+  blogId    String?
+  blog      Blog?    @relation(fields: [blogId], references: [id], onDelete: Cascade)
+  postId    String?
+  post      MediaPost? @relation(fields: [postId], references: [id], onDelete: Cascade)
+  commentId String?
+  comment   Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
   @@unique([userId, blogId])
+  @@unique([userId, postId])
+  @@unique([userId, commentId])
 }
 
 model Bookmark {

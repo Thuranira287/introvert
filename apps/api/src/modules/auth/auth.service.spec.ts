@@ -123,7 +123,7 @@ describe('AuthService', () => {
 
   describe('login', () => {
     it('throws UnauthorizedException for a non-existent email', async () => {
-      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.findFirst.mockResolvedValue(null);
 
       await expect(service.login({ email: 'nope@example.com', password: 'x' })).rejects.toThrow(
         UnauthorizedException,
@@ -201,7 +201,7 @@ describe('AuthService', () => {
 
     it('throws UnauthorizedException for an incorrect password', async () => {
       const passwordHash = await bcrypt.hash('correct-password', 12);
-      prisma.user.findUnique.mockResolvedValue({
+      prisma.user.findFirst.mockResolvedValue({
         id: 'u1',
         email: 'user@example.com',
         passwordHash,
@@ -217,7 +217,7 @@ describe('AuthService', () => {
 
     it('throws UnauthorizedException for a deactivated account even with the correct password', async () => {
       const passwordHash = await bcrypt.hash('correct-password', 12);
-      prisma.user.findUnique.mockResolvedValue({
+      prisma.user.findFirst.mockResolvedValue({
         id: 'u1',
         email: 'user@example.com',
         passwordHash,
@@ -233,7 +233,7 @@ describe('AuthService', () => {
 
     it('succeeds and issues tokens for correct credentials on an active account', async () => {
       const passwordHash = await bcrypt.hash('correct-password', 12);
-      prisma.user.findUnique.mockResolvedValue({
+      prisma.user.findFirst.mockResolvedValue({
         id: 'u1',
         email: 'user@example.com',
         passwordHash,
@@ -249,6 +249,33 @@ describe('AuthService', () => {
 
       expect(result.accessToken).toBe('signed.jwt.token');
       expect(result.user).not.toHaveProperty('passwordHash');
+    });
+
+    it('authenticates with a case-insensitive username', async () => {
+      const passwordHash = await bcrypt.hash('correct-password', 12);
+      prisma.user.findFirst.mockResolvedValue({
+        id: 'u1',
+        email: 'user@example.com',
+        passwordHash,
+        isActive: true,
+        role: 'USER',
+        username: 'quietuser',
+        profile: {},
+      });
+      prisma.user.update.mockResolvedValue({});
+      prisma.refreshToken.create.mockResolvedValue({});
+
+      await service.login({ email: 'QuietUser', password: 'correct-password' });
+
+      expect(prisma.user.findFirst).toHaveBeenCalledWith({
+        where: {
+          OR: [
+            { email: { equals: 'QuietUser', mode: 'insensitive' } },
+            { username: { equals: 'QuietUser', mode: 'insensitive' } },
+          ],
+        },
+        include: { profile: true },
+      });
     });
   });
 
@@ -332,7 +359,7 @@ describe('AuthService', () => {
   describe('token storage', () => {
     it('stores only a hash of the refresh token it hands to the client', async () => {
       const passwordHash = await bcrypt.hash('correct-password', 12);
-      prisma.user.findUnique.mockResolvedValue({
+      prisma.user.findFirst.mockResolvedValue({
         id: 'u1',
         email: 'user@example.com',
         passwordHash,

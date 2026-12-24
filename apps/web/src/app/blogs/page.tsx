@@ -6,7 +6,7 @@ import { Card, CardBody, Avatar, Button, Input, Spinner } from '@/components/ui'
 import { Header } from '@/components/Header';
 import { AdUnit } from '@/components/ads/AdUnit';
 import { AD_SLOTS } from '@/components/ads/ad-slots';
-import { useRequireAuth } from '@/hooks/useRequireAuth';
+import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
 import { Heart, Eye, MessageSquare } from 'lucide-react';
 import { logger } from '@/lib/logger';
@@ -33,31 +33,34 @@ function daysAgo(dateStr: string) {
 }
 
 export default function BlogsPage() {
-  const { user, isLoading: authLoading } = useRequireAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const [blogs, setBlogs] = useState<BlogSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState<'recent' | 'popular'>('recent');
+  const [error, setError] = useState('');
 
   const fetchBlogs = useCallback(async () => {
     setIsLoading(true);
+    setError('');
     try {
       const response = await api.get('/blogs', { params: { search: searchTerm || undefined, sortBy, take: 30 } });
       setBlogs(response.data.data.data);
     } catch (err) {
       logger.error('Failed to load blogs', err);
+      setError('Stories couldn’t be loaded right now.');
     } finally {
       setIsLoading(false);
     }
   }, [searchTerm, sortBy]);
 
   useEffect(() => {
-    if (!user) return;
+    if (authLoading) return;
     const timeout = setTimeout(fetchBlogs, 300); // debounce search
     return () => clearTimeout(timeout);
-  }, [user, fetchBlogs]);
+  }, [authLoading, fetchBlogs]);
 
-  if (authLoading || !user) {
+  if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Spinner size="lg" />
@@ -77,9 +80,15 @@ export default function BlogsPage() {
                 <h1 className="text-4xl font-bold text-gray-900 mb-2">Blogs</h1>
                 <p className="text-gray-600">Discover stories from our community</p>
               </div>
-              <Button size="lg" asChild>
-                <Link href="/blogs/new">Write Blog</Link>
-              </Button>
+              {user ? (
+                <Button size="lg" asChild>
+                  <Link href="/blogs/new">Write Blog</Link>
+                </Button>
+              ) : (
+                <Button size="lg" asChild>
+                  <Link href="/register">Join to write</Link>
+                </Button>
+              )}
             </div>
 
             <div className="space-y-4">
@@ -102,7 +111,14 @@ export default function BlogsPage() {
             </div>
           </div>
 
-          {isLoading ? (
+          {error ? (
+            <Card>
+              <CardBody className="text-center py-12">
+                <p role="alert" className="text-red-600">{error}</p>
+                <Button variant="outline" className="mt-4" onClick={fetchBlogs}>Try again</Button>
+              </CardBody>
+            </Card>
+          ) : isLoading ? (
             <div className="flex justify-center py-16">
               <Spinner size="lg" />
             </div>
@@ -129,9 +145,11 @@ export default function BlogsPage() {
                           </div>
                           <p className="text-gray-600 text-sm mb-3 line-clamp-2">{blog.excerpt}</p>
                           <div className="flex items-center gap-4 text-sm text-gray-500 mb-4">
-                            <Link href={`/profile/${blog.author.username}`} className="hover:text-indigo-600 font-medium">
-                              {blog.author.displayName}
-                            </Link>
+                            {user ? (
+                              <Link href={`/profile/${blog.author.username}`} className="hover:text-indigo-600 font-medium">
+                                {blog.author.displayName}
+                              </Link>
+                            ) : <span className="font-medium">{blog.author.displayName}</span>}
                             <span>•</span>
                             <span>{blog.readingTime} min read</span>
                             <span>•</span>
@@ -166,9 +184,11 @@ export default function BlogsPage() {
             <Card>
               <CardBody className="text-center py-12">
                 <p className="text-gray-600 mb-4">No blogs found.</p>
-                <Button variant="outline" asChild>
-                  <Link href="/blogs/new">Write the first one</Link>
-                </Button>
+                {user && (
+                  <Button variant="outline" asChild>
+                    <Link href="/blogs/new">Write the first one</Link>
+                  </Button>
+                )}
               </CardBody>
             </Card>
           )}

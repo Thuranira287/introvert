@@ -253,6 +253,17 @@ export class BlogsService {
     this.logger.log(`Blog deleted: ${blogId}`);
   }
 
+  async getBlogLikeStatus(blogId: string, userId: string) {
+    const blog = await this.prisma.blog.findUnique({ where: { id: blogId }, select: { id: true } });
+    if (!blog) throw new NotFoundException('Blog not found');
+
+    const like = await this.prisma.like.findUnique({
+      where: { userId_blogId: { userId, blogId } },
+      select: { id: true },
+    });
+    return { liked: Boolean(like) };
+  }
+
   async likeBlog(blogId: string, userId: string) {
     const blog = await this.prisma.blog.findUnique({ where: { id: blogId } });
     if (!blog) throw new NotFoundException('Blog not found');

@@ -140,6 +140,13 @@ describe('BlogsService', () => {
   });
 
   describe('likeBlog', () => {
+    it('reports whether the viewer has already liked the blog', async () => {
+      prisma.blog.findUnique.mockResolvedValue({ id: 'b1' });
+      prisma.like.findUnique.mockResolvedValue({ id: 'like1' });
+
+      await expect(service.getBlogLikeStatus('b1', 'u1')).resolves.toEqual({ liked: true });
+    });
+
     it('creates a like when none exists yet (toggle on)', async () => {
       prisma.blog.findUnique.mockResolvedValue({ id: 'b1' });
       prisma.like.findUnique.mockResolvedValue(null);

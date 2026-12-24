@@ -3,13 +3,25 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { Menu, X } from 'lucide-react';
 import { Avatar, Button } from './ui';
 import { useAuth } from '../context/AuthContext';
 import { VerificationBadge } from './VerificationBadge';
 
+const appLinks = [
+  { label: 'Home', href: '/dashboard' },
+  { label: 'Discover', href: '/discover' },
+  { label: 'Blogs', href: '/blogs' },
+  { label: 'Communities', href: '/communities' },
+  { label: 'Events', href: '/events' },
+  { label: 'Messages', href: '/messages' },
+  { label: 'AI Assistant', href: '/ai-chat' },
+];
+
 export const Header: React.FC = () => {
   const { user, logout } = useAuth();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isNavOpen, setIsNavOpen] = useState(false);
 
   const initials =
     user?.displayName
@@ -17,6 +29,7 @@ export const Header: React.FC = () => {
       .map((n) => n[0])
       .join('')
       .toUpperCase() || '?';
+  const canAccessAdmin = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
 
   return (
     <header className="bg-white border-b border-gray-200 sticky top-0 z-40">
@@ -29,72 +42,87 @@ export const Header: React.FC = () => {
 
           {user && (
             <nav className="hidden md:flex items-center gap-6">
-              <Link href="/dashboard" className="text-gray-600 hover:text-gray-900 font-medium">
-                Home
-              </Link>
-              <Link href="/discover" className="text-gray-600 hover:text-gray-900 font-medium">
-                Discover
-              </Link>
-              <Link href="/blogs" className="text-gray-600 hover:text-gray-900 font-medium">
-                Blogs
-              </Link>
-              <Link href="/communities" className="text-gray-600 hover:text-gray-900 font-medium">
-                Communities
-              </Link>
-              <Link href="/events" className="text-gray-600 hover:text-gray-900 font-medium">
-                Events
-              </Link>
-              <Link href="/messages" className="text-gray-600 hover:text-gray-900 font-medium">
-                Messages
-              </Link>
-              <Link href="/ai-chat" className="text-gray-600 hover:text-gray-900 font-medium">
-                AI Assistant
-              </Link>
+              {appLinks.map(({ label, href }) => (
+                <Link key={href} href={href} className="text-gray-600 hover:text-gray-900 font-medium">
+                  {label}
+                </Link>
+              ))}
             </nav>
           )}
 
           <div className="flex items-center gap-4">
             {user ? (
-              <div className="relative">
+              <>
                 <button
-                  onClick={() => setIsMenuOpen(!isMenuOpen)}
-                  className="flex items-center gap-2 hover:opacity-80"
+                  type="button"
+                  aria-label={isNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                  aria-expanded={isNavOpen}
+                  onClick={() => setIsNavOpen((open) => !open)}
+                  className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 md:hidden"
                 >
-                  <Avatar size="md" initials={initials} src={user.profile?.avatarUrl} />
-                  <span className="hidden sm:inline-flex items-center gap-1 text-sm font-medium text-gray-700">
-                    {user.displayName}
-                    <VerificationBadge verificationType={user.verificationType} size={14} />
-                  </span>
+                  {isNavOpen ? <X size={20} /> : <Menu size={20} />}
                 </button>
+                <div className="relative">
+                  <button
+                    type="button"
+                    aria-label="Open account menu"
+                    aria-expanded={isMenuOpen}
+                    onClick={() => setIsMenuOpen(!isMenuOpen)}
+                    className="flex items-center gap-2 hover:opacity-80"
+                  >
+                    <Avatar size="md" initials={initials} src={user.profile?.avatarUrl} />
+                    <span className="hidden sm:inline-flex items-center gap-1 text-sm font-medium text-gray-700">
+                      {user.displayName}
+                      <VerificationBadge verificationType={user.verificationType} size={14} />
+                    </span>
+                  </button>
 
-                {isMenuOpen && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-40"
-                      onClick={() => setIsMenuOpen(false)}
-                    />
-                    <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 overflow-hidden z-50">
-                      <Link
-                        href={`/profile/${user.username}`}
-                        className="block px-4 py-2 hover:bg-gray-50"
+                  {isMenuOpen && (
+                    <>
+                      <div
+                        className="fixed inset-0 z-40"
                         onClick={() => setIsMenuOpen(false)}
-                      >
-                        Profile
-                      </Link>
-                      <hr className="my-2" />
-                      <button
-                        onClick={() => {
-                          setIsMenuOpen(false);
-                          logout();
-                        }}
-                        className="w-full text-left px-4 py-2 text-red-600 hover:bg-red-50"
-                      >
-                        Logout
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
+                      />
+                      <div className="absolute right-0 mt-2 w-48 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg z-50">
+                        <Link
+                          href={`/profile/${user.username}`}
+                          className="block px-4 py-2 hover:bg-gray-50"
+                          onClick={() => setIsMenuOpen(false)}
+                        >
+                          Profile
+                        </Link>
+                        <Link
+                          href="/settings"
+                          className="block px-4 py-2 hover:bg-gray-50"
+                          onClick={() => setIsMenuOpen(false)}
+                        >
+                          Settings
+                        </Link>
+                        {canAccessAdmin && (
+                          <Link
+                            href="/admin"
+                            className="block px-4 py-2 hover:bg-gray-50"
+                            onClick={() => setIsMenuOpen(false)}
+                          >
+                            Admin dashboard
+                          </Link>
+                        )}
+                        <hr className="my-2" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsMenuOpen(false);
+                            logout();
+                          }}
+                          className="w-full px-4 py-2 text-left text-red-600 hover:bg-red-50"
+                        >
+                          Logout
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </>
             ) : (
               <>
                 <Button variant="outline" size="sm" asChild>
@@ -107,6 +135,20 @@ export const Header: React.FC = () => {
             )}
           </div>
         </div>
+        {user && isNavOpen && (
+          <nav aria-label="Mobile navigation" className="grid gap-1 border-t border-gray-100 py-3 md:hidden">
+            {appLinks.map(({ label, href }) => (
+              <Link
+                key={href}
+                href={href}
+                onClick={() => setIsNavOpen(false)}
+                className="rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+        )}
       </div>
     </header>
   );
