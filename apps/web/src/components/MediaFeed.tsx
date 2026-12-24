@@ -92,6 +92,19 @@ export function MediaFeed({ userId, canPost = true }: MediaFeedProps) {
 
     const sharedId = userId ? null : new URLSearchParams(window.location.search).get('post');
     setSharedPostId(sharedId);
+    if (!userId && !sharedId) {
+      const requestedTab = new URLSearchParams(window.location.search).get('feed');
+      if (
+        (requestedTab === 'for-you' || requestedTab === 'following' || requestedTab === 'latest')
+        && requestedTab !== tab
+      ) {
+        setTab(requestedTab);
+        return () => {
+          active = false;
+        };
+      }
+    }
+
     const request = userId
       ? api.get(`/media/users/${userId}`)
       : sharedId
@@ -273,6 +286,11 @@ export function MediaFeed({ userId, canPost = true }: MediaFeedProps) {
     setTab(nextTab);
     setNextCursor(null);
     setNotice('');
+    if (!userId && !sharedPostId) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('feed', nextTab);
+      window.history.replaceState(null, '', url.toString());
+    }
   };
 
   return (

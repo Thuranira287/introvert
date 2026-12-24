@@ -16,9 +16,9 @@ const appLinks = [
   { label: 'Blogs', href: '/blogs' },
   { label: 'Communities', href: '/communities' },
   { label: 'Events', href: '/events' },
+  { label: 'Following', href: '/dashboard?feed=following' },
   { label: 'Friends', href: '/friends' },
   { label: 'Messages', href: '/messages' },
-  { label: 'Notifications', href: '/notifications' },
   { label: 'AI Assistant', href: '/ai-chat' },
 ];
 
